@@ -114,9 +114,6 @@ namespace FlatRedBall.Graphics.Animation
         internal SequenceChainReferenceSave EventReference;
         internal int EventVisit = -1;
 
-        internal AnimationChainList ActiveList;
-        internal AnimationChain ActiveChain;
-
         // The block the Sprite was last switched to, and whether it is holding the last frame of a chain with Loop off.
         internal SequenceChainReferenceSave ActiveReference;
         internal bool Holding;

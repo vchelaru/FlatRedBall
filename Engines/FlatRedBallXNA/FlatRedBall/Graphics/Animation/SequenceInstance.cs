@@ -447,10 +447,10 @@ namespace FlatRedBall.Graphics.Animation
 
             sprite.Visible = true;
             AnimationChainList list = mPlayer.Source.GetSource(reference.Source);
-            if (track.ActiveList != list)
+            // Compared against the Sprite, not a cache: a bound Sprite's owner may have switched it while the sequence was stopped.
+            if (sprite.AnimationChains != list)
             {
                 sprite.AnimationChains = list;
-                track.ActiveList = list;
             }
 
             if (track.Save.FlipHorizontal || track.IsReferenced)
@@ -463,10 +463,9 @@ namespace FlatRedBall.Graphics.Animation
             if (seek || !ReferenceEquals(track.ActiveReference, reference))
             {
                 track.ActiveReference = reference;
-                if (track.ActiveChain != chain)
+                if (sprite.CurrentChain != chain)
                 {
                     sprite.CurrentChain = chain;
-                    track.ActiveChain = chain;
                 }
                 sprite.TimeIntoAnimation = SequenceChainClock.TimeIntoCycle(chain, local);
                 sprite.Animate = true;
@@ -503,10 +502,9 @@ namespace FlatRedBall.Graphics.Animation
         {
             Sprite sprite = track.Sprite;
             track.ActiveReference = null;
-            if (track.ActiveChain != chain)
+            if (sprite.CurrentChain != chain)
             {
                 sprite.CurrentChain = chain;
-                track.ActiveChain = chain;
             }
 
             sprite.Animate = false;

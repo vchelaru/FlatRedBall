@@ -16,13 +16,15 @@ public class SequencePlayerBoundSpriteTests
     {
         var chain = new FlatRedBall.Graphics.Animation.AnimationChain { Name = "Loop", Loop = true };
         chain.Add(new AnimationFrame { FrameLength = 0.5f });
-        return new AnimationChainList { chain };
+        var idle = new FlatRedBall.Graphics.Animation.AnimationChain { Name = "Idle", Loop = true };
+        idle.Add(new AnimationFrame { FrameLength = 0.5f });
+        return new AnimationChainList { chain, idle };
     }
 
-    static SequenceSave Sequence(string name, string track)
+    static SequenceSave Sequence(string name, string track, bool flipHorizontal = false)
     {
         var sequence = new SequenceSave { Name = name, Loop = true };
-        var trackSave = new SequenceTrackSave { Name = track };
+        var trackSave = new SequenceTrackSave { Name = track, FlipHorizontal = flipHorizontal };
         trackSave.Chains.Add(new SequenceChainReferenceSave { Source = "a.achj", Chain = "Loop" });
         sequence.Tracks.Add(trackSave);
         return sequence;
@@ -57,6 +59,37 @@ public class SequencePlayerBoundSpriteTests
         // Removing the player leaves the entity's Sprite attached.
         player.RemoveFromManagers();
         shadow.Parent.ShouldBeSameAs(owner);
+    }
+
+    // The owner may switch a bound Sprite's chain or list while the sequence is stopped; playing again switches it back.
+    // A flipped track takes the driven path, which sets the chain separately.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BoundTrack_ReplayedAfterOwnerChangedChain_SwitchesBackToSequenceChain(bool flipHorizontal)
+    {
+        var body = new Sprite();
+        var file = new SequenceListSave();
+        file.Sequences.Add(Sequence("Attack", "Body", flipHorizontal));
+        var player = new SequencePlayer(new PositionedObject(), new SequenceList(file, _ => Source()),
+            new Dictionary<string, Sprite> { ["Body"] = body });
+
+        player["Attack"].Play();
+        var sequenceList = body.AnimationChains;
+        body.CurrentChain.Name.ShouldBe("Loop");
+        player["Attack"].Stop();
+
+        body.CurrentChainName = "Idle";
+        player["Attack"].Play();
+        body.CurrentChain.Name.ShouldBe("Loop");
+        player["Attack"].Stop();
+
+        var ownersList = Source();
+        body.AnimationChains = ownersList;
+        body.CurrentChainName = "Idle";
+        player["Attack"].Play();
+        body.AnimationChains.ShouldBeSameAs(sequenceList);
+        body.CurrentChain.Name.ShouldBe("Loop");
     }
 
     [Fact]
