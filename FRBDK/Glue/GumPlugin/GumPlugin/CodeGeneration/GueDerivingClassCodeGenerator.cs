@@ -740,11 +740,16 @@ public class GueDerivingClassCodeGenerator : Singleton<GueDerivingClassCodeGener
                         string receiverOfReference = variableList.SourceObject ?? "this";
                         foreach(string value in variableList.ValueAsIList)
                         {
-                        
                             if(value?.Contains(".") == true)
                             {
                                 var valueLeftOfEquals = value.Substring(0, value.IndexOf("=")).Trim();
-                                var valueRightOfEquals = value.Substring(value.IndexOf("=") + 1).Trim(); ;
+                                var valueRightOfEquals = value.Substring(value.IndexOf("=") + 1).Trim();
+
+                                // A design token row ({Alias:path}) was resolved and baked into the save by Gum.
+                                if(global::GumRuntime.DesignTokenReferences.IsTokenReference(valueRightOfEquals))
+                                {
+                                    continue;
+                                }
 
                                 // for now we only care about internal references...
                                 if(valueRightOfEquals.Contains("/") && valueRightOfEquals.StartsWith(qualifiedElementName))
