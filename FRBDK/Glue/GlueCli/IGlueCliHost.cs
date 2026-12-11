@@ -1,3 +1,4 @@
+using System.IO;
 using FlatRedBall.Glue.Headless;
 
 namespace GlueCli;
@@ -23,7 +24,29 @@ internal sealed class InstalledPluginsHost : IGlueCliHost
 {
     public IReadOnlyList<string> Prepare(string csproj, Action<string> reportMessage)
     {
+        var missing = DescribeMissingPlugins(AppContext.BaseDirectory);
+        if (missing != null)
+        {
+            return new[] { missing };
+        }
         GlueHeadlessHost.EnsureInitialized();
         return GlueHeadlessHost.EnsureProjectLoadReadyWithInstalledPlugins(reportMessage, csproj);
+    }
+
+    /// <summary>
+    /// Null when <paramref name="exeDirectory"/> has a Plugins folder with plugins in it. Without one the editor's
+    /// plugins (Gum, NAudio, the content pipeline...) never load, and their file types, objects and code
+    /// silently go missing, so the run stops instead.
+    /// </summary>
+    internal static string? DescribeMissingPlugins(string exeDirectory)
+    {
+        var plugins = Path.Combine(exeDirectory, "Plugins");
+        if (Directory.Exists(plugins) && Directory.EnumerateFiles(plugins, "*.dll", SearchOption.AllDirectories).Any())
+        {
+            return null;
+        }
+        return $"No plugins found in {plugins}. GlueCli loads the editor's plugins from there, and without them " +
+            "plugin file types and objects are missing. Run GlueCli from the editor's folder, or build it with " +
+            @"FRBDK\Glue\GlueCli\Build-GlueCli.ps1, which copies the plugins next to it.";
     }
 }

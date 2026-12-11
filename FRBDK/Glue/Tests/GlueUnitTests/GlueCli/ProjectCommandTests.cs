@@ -1,0 +1,100 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using GlueCli;
+using GlueUnitTests.TestSupport;
+using Shouldly;
+using Xunit;
+using static GlueUnitTests.Cli.GlueCliTestRun;
+
+namespace GlueUnitTests.Cli;
+
+/// <summary>
+/// <c>GlueCli set-file-exclusion</c> and <c>set-startup-screen</c> against a temp copy of Samples/Beefball. For
+/// exclusion, the copy gets a synced project: a second copy of Beefball.csproj next to it, listed in the .gluj.
+/// </summary>
+[Trait("Category", "BuildSmoke")]
+public class ProjectCommandTests
+{
+    // A valid 1x1 png.
+    static readonly byte[] Png = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==");
+
+    [StaFact]
+    public void SetFileExclusion_ShouldRemoveTheFileFromTheSyncedProject_AndPutItBack()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+        var syncedCsproj = AddSyncedProject(project, "BeefballWeb");
+        var png = Path.Combine(project.Root, "Beefball", "Content", "Screens", "GameScreen", "Background.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(png)!);
+        File.WriteAllBytes(png, Png);
+        var (addExit, addOutput) = Run("add-file", project.Root, "--element", "GameScreen", "--file", png);
+        addExit.ShouldBe(GlueCliRunner.ExitSuccess, addOutput);
+        File.ReadAllText(syncedCsproj).ShouldContain("Background.png", Case.Sensitive);
+
+        // In one test with the rest: the editor's Project Exclusion tab, created on the first file selection with a
+        // synced project, belongs to that test's thread.
+        var (unknownExit, unknownOutput) = Run("set-file-exclusion", project.Root, "--element", "GameScreen", "--file", "Background",
+            "--synced-project", "Web", "--excluded", "true", "--json");
+        unknownExit.ShouldBe(GlueCliRunner.ExitErrors, unknownOutput);
+        Parse(unknownOutput).EditFailures.ShouldHaveSingleItem().ShouldContain("Synced projects: BeefballWeb", Case.Sensitive);
+
+        var (exitCode, output) = Run("set-file-exclusion", project.Root, "--element", "GameScreen", "--file", "Background",
+            "--synced-project", "BeefballWeb", "--excluded", "true", "--json");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        EditProperty(Parse(output), "wasExcluded").ShouldBe("False");
+        File.ReadAllText(syncedCsproj).ShouldNotContain("Background.png", Case.Sensitive, output);
+        File.ReadAllText(Path.Combine(project.Root, "Beefball", "Beefball.csproj")).ShouldContain("Background.png", Case.Sensitive);
+        var file = ReadJson(project, "Screens", "GameScreen.glsj").GetProperty("ReferencedFiles").EnumerateArray().Single();
+        file.GetProperty("ProjectsToExcludeFrom").EnumerateArray().Select(item => item.GetString()).ShouldBe(new[] { "BeefballWeb" });
+
+        var (includeExit, includeOutput) = Run("set-file-exclusion", project.Root, "--element", "GameScreen", "--file", "Background",
+            "--synced-project", "BeefballWeb", "--excluded", "false");
+
+        includeExit.ShouldBe(GlueCliRunner.ExitSuccess, includeOutput);
+        File.ReadAllText(syncedCsproj).ShouldContain("Background.png", Case.Sensitive);
+    }
+
+    [StaFact]
+    public void SetStartupScreen_ShouldSaveTheScreen()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+        Run("add-screen", project.Root, "--name", "Level2").exitCode.ShouldBe(GlueCliRunner.ExitSuccess);
+
+        var (exitCode, output) = Run("set-startup-screen", project.Root, "--screen", "Level2", "--json");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        EditProperty(Parse(output), "screen").ShouldBe("Screens\\Level2");
+        // Game1.Generated.cs's startup line comes from GameCommunicationPlugin, which the test host does not load.
+        ReadJson(project, "Beefball.gluj").GetProperty("StartUpScreen").GetString().ShouldBe("Screens\\Level2");
+    }
+
+    [StaFact]
+    public void SetStartupScreen_ShouldExitOne_ForAnEntity()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+
+        var (exitCode, output) = Run("set-startup-screen", project.Root, "--screen", "Entities\\Puck", "--json");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitErrors, output);
+        Parse(output).EditFailures.ShouldHaveSingleItem().ShouldContain("is an entity", Case.Sensitive);
+    }
+
+    /// <summary>Copies Beefball.csproj to a sibling folder and lists it in the .gluj's SyncedProjects.</summary>
+    static string AddSyncedProject(TempDir project, string name)
+    {
+        var folder = Path.Combine(project.Root, name);
+        Directory.CreateDirectory(folder);
+        var csproj = Path.Combine(folder, name + ".csproj");
+        File.Copy(Path.Combine(project.Root, "Beefball", "Beefball.csproj"), csproj);
+        var glujPath = Path.Combine(project.Root, "Beefball", "Beefball.gluj");
+        File.WriteAllText(glujPath, File.ReadAllText(glujPath)
+            .Replace("\"SyncedProjects\": []", $"\"SyncedProjects\": [ \"../{name}/{name}.csproj\" ]"));
+        return csproj;
+    }
+
+    static JsonElement ReadJson(TempDir project, params string[] pathInProject) =>
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(new[] { project.Root, "Beefball" }.Concat(pathInProject).ToArray()))).RootElement;
+}

@@ -1289,16 +1289,17 @@ public class GluxCommands : IGluxCommands
                     additionalFilesToRemove.Add(referencedFileToRemove.GetRelativePath());
                 }
 
-                string itemName = referencedFileToRemove.GetRelativePath();
-
-                // I don't know why we were removing the file from the ProjectBase - it should
-                // be from the Content project
-                //ProjectManager.RemoveItemFromProject(ProjectManager.ProjectBase, itemName);
-                ProjectManager.RemoveItemFromProject(GlueState.Self.CurrentMainProject.ContentProject, itemName, performSave: false);
-
-                foreach (ProjectBase syncedProject in ProjectManager.SyncedProjects)
+                // The delete dialog's "leave the files" keeps them in the projects too.
+                if (deleteOptions?.FileAction != FileDeleteAction.Nothing)
                 {
-                    ProjectManager.RemoveItemFromProject(syncedProject.ContentProject, absoluteName);
+                    string itemName = referencedFileToRemove.GetRelativePath();
+
+                    ProjectManager.RemoveItemFromProject(GlueState.Self.CurrentMainProject.ContentProject, itemName, performSave: false);
+
+                    foreach (ProjectBase syncedProject in ProjectManager.SyncedProjects)
+                    {
+                        ProjectManager.RemoveItemFromProject(syncedProject.ContentProject, absoluteName);
+                    }
                 }
             }
 

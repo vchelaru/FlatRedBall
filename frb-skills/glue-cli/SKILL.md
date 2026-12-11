@@ -9,6 +9,8 @@ description: "Editing a FlatRedBall Glue project from the command line with Glue
 
 `GlueCli.exe` sits next to `GlueFormsCore.exe` (the `Xna 4 Tools` folder of the FRBDK download) and runs on Windows only. See [Getting GlueCli](https://docs.flatredball.com/flatredball/glue-reference/gluecli#getting-gluecli).
 
+When building from FlatRedBall source, run `FRBDK\Glue\GlueCli\Build-GlueCli.ps1`. It builds to `FRBDK\Glue\GlueCli\bin\Standalone` with a copy of the editor's `Plugins` folder, so it works while the editor is open. A GlueCli without a `Plugins` folder next to it refuses to run, because plugin file types (such as NAudio songs) would be missing.
+
 ## The Loop
 
 1. Run `GlueCli regen <project>` once after cloning or pulling.

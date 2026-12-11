@@ -1130,6 +1130,11 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
             Plugins.EmbeddedPlugins.SyncedProjects.SyncedProjectLogic.Self.SyncContentFromTo(
                 (VisualStudioProject)projectBase, this);
 
+            // The Load above drops any unsaved removal, such as excluding a file from this project, and the sync
+            // only adds, so removing excluded files belongs here.
+            Plugins.EmbeddedPlugins.ProjectExclusionPlugin.ProjectMembershipManager.Self.RemoveAllExcludedFiles(
+                this, GlueState.Self.CurrentGlueProject);
+
             if (NeedToSaveContentProject)
             {
                 ContentProject.Save(ContentProject.FullFileName.FullPath);

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -188,6 +188,41 @@ public class DeleteCommandTests
         var csproj = File.ReadAllText(Csproj(project));
         csproj.ShouldNotContain("EnemyInfo", Case.Sensitive);
         LeftOverFiles(result).ShouldContain(file => file.path == "DataTypes/EnemyInfo.Generated.cs" && !file.inProject, output);
+    }
+
+    [StaFact]
+    public void Delete_ShouldKeepBuiltXnbEntries_WhenAnotherElementStillUsesTheFile()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+        var png = Path.Combine(ContentFolder(project), "GlobalContent", "Shared.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(png)!);
+        File.WriteAllBytes(png, Png);
+        Run("add-file", project.Root, "--global", "--file", png).exitCode.ShouldBe(GlueCliRunner.ExitSuccess);
+        var (addExit, addOutput) = Run("add-file", project.Root, "--element", "GameScreen", "--file", png);
+        addExit.ShouldBe(GlueCliRunner.ExitSuccess, addOutput);
+        // Sets both references, since they are the same file. Exits 1 on a machine whose installed MGCB is newer than the sample's MonoGame, which the edit itself does not care about.
+        var (_, pipelineOutput) = Run("set-file-property", project.Root, "--global", "--file", "GlobalContent/Shared.png",
+            "--property", "UseContentPipeline", "--value", "true", "--json");
+        Parse(pipelineOutput).EditFailures.ShouldBeEmpty(pipelineOutput);
+        File.ReadAllText(Csproj(project)).ShouldContain("Shared.xnb", Case.Sensitive);
+
+        var (exitCode, output) = Run("delete", project.Root, "--element", "GameScreen", "--file", "GlobalContent/Shared.png", "--json");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        File.ReadAllText(Csproj(project)).ShouldContain("Shared.xnb", Case.Sensitive);
+    }
+
+    [StaFact]
+    public void Delete_ShouldKeepTheFileInTheProject_WhenFilesIsLeave()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+        AddBackgroundWithObject(project);
+
+        var (exitCode, output) = Run("delete", project.Root, "--element", "GameScreen", "--file", "Background", "--files", "leave", "--json");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        File.ReadAllText(Csproj(project)).ShouldContain(@"Background.png", Case.Sensitive);
+        File.Exists(BackgroundPath(project)).ShouldBeTrue();
     }
 
     [StaFact]
