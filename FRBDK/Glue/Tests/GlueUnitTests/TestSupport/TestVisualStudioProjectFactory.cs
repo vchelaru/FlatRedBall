@@ -25,7 +25,7 @@ internal static class TestVisualStudioProjectFactory
     /// directory.
     /// </summary>
     public static ClassLibraryProject CreateInNewTempDirectory(out string directory, string projectName = "TestProject",
-        string extraItemGroupXml = null, string parentDirectory = null)
+        string extraItemGroupXml = null, string parentDirectory = null, string extraPropertyGroupXml = null)
     {
         directory = Path.Combine(parentDirectory ?? Path.GetTempPath(), "GlueUnitTests_" + Guid.NewGuid());
         Directory.CreateDirectory(directory);
@@ -34,6 +34,7 @@ internal static class TestVisualStudioProjectFactory
         File.WriteAllText(csprojPath, $@"<Project xmlns=""http://schemas.microsoft.com/developer/msbuild/2003"">
   <PropertyGroup>
     <RootNamespace>{projectName}</RootNamespace>
+    {extraPropertyGroupXml}
   </PropertyGroup>
   <ItemGroup>
     {extraItemGroupXml}
