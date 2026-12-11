@@ -407,6 +407,12 @@ namespace FlatRedBall.Glue.Parsing
                 asyncLoadInfoClass.AutoProperty("public int ", "TotalItemCount");
                 asyncLoadInfoClass.AutoProperty("public int ", "LoadedItemCount");
 
+                classLevelBlock.Line("/// <summary>");
+                classLevelBlock.Line("/// How long InitializeAsync loads files before waiting a frame so the screen can draw.");
+                classLevelBlock.Line("/// 0 waits a frame after every file.");
+                classLevelBlock.Line("/// </summary>");
+                classLevelBlock.Line("public static int AsyncLoadMillisecondsPerFrame { get; set; } = 50;");
+
                 var funcBlock = classLevelBlock
                     .Function("public static async System.Threading.Tasks.Task", "InitializeAsync", "System.Action<AsyncLoadInfo> actionBetweenEachLoad");
 
@@ -418,6 +424,10 @@ namespace FlatRedBall.Glue.Parsing
                     item.LoadedAtRuntime).ToList();
 
                 funcBlock.Line($"loadInfo.TotalItemCount = {filesToLoad.Count};");
+                // Waiting a frame after every file costs a whole frame per file, which adds seconds
+                // when there are hundreds of small files. Load back to back and only give a frame back
+                // (so the loading screen can draw) once a frame's worth of time has passed.
+                funcBlock.Line("var timeSinceLastFrame = System.Diagnostics.Stopwatch.StartNew();");
 
 
                 foreach (ReferencedFileSave rfs in filesToLoad)
@@ -425,7 +435,9 @@ namespace FlatRedBall.Glue.Parsing
                     funcBlock.Line("Load" + rfs.Name.Replace("/", "_").Replace(".", "_").Replace("-", "_") + "();");
                     funcBlock.Line("loadInfo.LoadedItemCount++;");
                     funcBlock.Line("actionBetweenEachLoad?.Invoke(loadInfo);");
-                    funcBlock.Line("await global::FlatRedBall.TimeManager.DelayFrames(1);");
+                    funcBlock.If("timeSinceLastFrame.ElapsedMilliseconds >= AsyncLoadMillisecondsPerFrame")
+                        .Line("await global::FlatRedBall.TimeManager.DelayFrames(1);")
+                        .Line("timeSinceLastFrame.Restart();");
                 }
 
                 classLevelBlock.Line("#endif");

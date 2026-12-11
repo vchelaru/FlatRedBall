@@ -7,7 +7,7 @@ using System.Text;
 using System.Runtime.Serialization;
 using Microsoft.Xna.Framework.Graphics;
 
-using System.Text.Json.Nodes;
+using System.Text.Json;
 using System.Xml;
 using System.Xml.Serialization;
 
@@ -111,7 +111,7 @@ namespace FlatRedBall.Content.AnimationChain
                 // (ManualDeserialization) as anywhere else.
                 using (Stream stream = FileManager.GetStreamForFile(fileName))
                 {
-                    toReturn = ParseJson(JsonNode.Parse(stream).AsObject());
+                    toReturn = ParseJson(stream);
                 }
             }
             else if (ManualDeserialization)
@@ -226,11 +226,38 @@ namespace FlatRedBall.Content.AnimationChain
 
             string oldRelativeDirectory = FileManager.RelativeDirectory;
 
+            // Frames nearly always share one texture, and FlatRedBallServices.Load does path
+            // standardization and a cache lookup on every call, so load each texture name once.
+            var framesGivenTexture = new List<AnimationFrameSave>();
+
             try
             {
                 if (this.FileRelativeTextures)
                 {
                     FileManager.RelativeDirectory = FileManager.GetDirectory(mFileName);
+                }
+
+                var texturesByName = new Dictionary<string, Texture2D>();
+                foreach (AnimationChainSave animationChain in this.AnimationChains)
+                {
+                    foreach (AnimationFrameSave frameSave in animationChain.Frames)
+                    {
+                        if (frameSave.mTextureInstance == null && !string.IsNullOrEmpty(frameSave.TextureName))
+                        {
+                            if (!texturesByName.TryGetValue(frameSave.TextureName, out Texture2D texture))
+                            {
+                                // A failed load is left to the per-chain conversion below, which reports it.
+                                try { texture = FlatRedBallServices.Load<Texture2D>(frameSave.TextureName, contentManagerName); }
+                                catch { texture = null; }
+                                texturesByName[frameSave.TextureName] = texture;
+                            }
+                            if (texture != null)
+                            {
+                                frameSave.mTextureInstance = texture;
+                                framesGivenTexture.Add(frameSave);
+                            }
+                        }
+                    }
                 }
 
                 foreach (AnimationChainSave animationChain in this.AnimationChains)
@@ -261,6 +288,11 @@ namespace FlatRedBall.Content.AnimationChain
             finally
             {
                 FileManager.RelativeDirectory = oldRelativeDirectory;
+                // The save can be converted again for another content manager, so don't keep these.
+                foreach (AnimationFrameSave frameSave in framesGivenTexture)
+                {
+                    frameSave.mTextureInstance = null;
+                }
             }
 
             return list;
@@ -356,229 +388,487 @@ namespace FlatRedBall.Content.AnimationChain
         private static bool IsJsonFileName(string fileName) =>
             fileName.EndsWith(".achj", StringComparison.OrdinalIgnoreCase);
 
-        // Property names and defaults match the FlatRedBall Animation Editor's .achj writer (camelCase,
-        // AnimationChain.Common in the FlatRedBall2 repo). Keys this class doesn't model (chain "locked", frame
-        // "events") are simply not read. A chain's "loop" is read as data only; Sprite playback always loops.
-        // A missing key falls back to the same default the XML path uses.
-        private static AnimationChainListSave ParseJson(JsonObject root)
+        private static readonly byte[] Utf8Bom = { 0xEF, 0xBB, 0xBF };
+
+        private static AnimationChainListSave ParseJson(Stream stream)
         {
+            ReadOnlySpan<byte> bytes;
+            if (stream is MemoryStream memoryStream && memoryStream.TryGetBuffer(out ArraySegment<byte> buffer))
+            {
+                bytes = buffer.AsSpan().Slice((int)memoryStream.Position);
+            }
+            else
+            {
+                var copy = new MemoryStream();
+                stream.CopyTo(copy);
+                bytes = copy.GetBuffer().AsSpan(0, (int)copy.Length);
+            }
+            return ParseJson(bytes);
+        }
+
+        // Read with a forward-only Utf8JsonReader rather than a JsonNode tree: building the tree and then
+        // looking keys up in it took most of an .achj load, which adds up to seconds in WebAssembly.
+        //
+        // Property names and defaults match the FlatRedBall Animation Editor's .achj writer (camelCase,
+        // AnimationChain.Common in the FlatRedBall2 repo). Keys this class doesn't model (chain "locked") are
+        // skipped. A chain's "loop" is read as data only; Sprite playback always loops. A missing or null key,
+        // or one holding an object/array where a value is expected, falls back to the same default the XML path uses.
+        private static AnimationChainListSave ParseJson(ReadOnlySpan<byte> json)
+        {
+            if (json.StartsWith(Utf8Bom))
+            {
+                json = json.Slice(Utf8Bom.Length);
+            }
+
+            var reader = new Utf8JsonReader(json);
+            reader.Read();
+            if (reader.TokenType != JsonTokenType.StartObject)
+            {
+                throw new System.Text.Json.JsonException("An .achj file must contain a JSON object.");
+            }
+
             AnimationChainListSave result = new AnimationChainListSave();
 
-            if (root["fileRelativeTextures"] is JsonValue fileRelativeTextures)
+            while (NextProperty(ref reader, out string name))
             {
-                result.FileRelativeTextures = fileRelativeTextures.GetValue<bool>();
-            }
-
-            if (root["timeMeasurementUnit"] is JsonValue timeMeasurementUnit)
-            {
-                result.TimeMeasurementUnit = (FlatRedBall.TimeMeasurementUnit)Enum.Parse(
-                    typeof(FlatRedBall.TimeMeasurementUnit), timeMeasurementUnit.GetValue<string>());
-            }
-
-            if (root["coordinateType"] is JsonValue coordinateType)
-            {
-                result.CoordinateType = (TextureCoordinateType)Enum.Parse(
-                    typeof(TextureCoordinateType), coordinateType.GetValue<string>());
-            }
-
-            if (root["projectFile"] is JsonValue projectFile)
-            {
-                result.ProjectFile = projectFile.GetValue<string>();
-            }
-
-            if (root["animationChains"] is JsonArray chains)
-            {
-                foreach (JsonNode chainNode in chains)
+                switch (name)
                 {
-                    JsonObject chainObject = chainNode.AsObject();
-                    AnimationChainSave chain = new AnimationChainSave();
-                    chain.Name = chainObject["name"]?.GetValue<string>() ?? string.Empty;
-                    chain.PingPong = JsonBool(chainObject, "pingPong");
-                    chain.Reverse = JsonBool(chainObject, "reverse");
-                    // Loop defaults to true, so only an explicit false turns it off.
-                    chain.Loop = !(chainObject["loop"] is JsonValue loop && !loop.GetValue<bool>());
-
-                    if (chainObject["frames"] is JsonArray frames)
-                    {
-                        foreach (JsonNode frameNode in frames)
+                    case "fileRelativeTextures":
+                        if (IsValue(ref reader)) result.FileRelativeTextures = reader.GetBoolean();
+                        break;
+                    case "timeMeasurementUnit":
+                        if (IsValue(ref reader)) result.TimeMeasurementUnit = (FlatRedBall.TimeMeasurementUnit)Enum.Parse(
+                            typeof(FlatRedBall.TimeMeasurementUnit), reader.GetString());
+                        break;
+                    case "coordinateType":
+                        if (IsValue(ref reader)) result.CoordinateType = (TextureCoordinateType)Enum.Parse(
+                            typeof(TextureCoordinateType), reader.GetString());
+                        break;
+                    case "projectFile":
+                        if (IsValue(ref reader)) result.ProjectFile = reader.GetString();
+                        break;
+                    case "animationChains":
+                        if (IsArray(ref reader))
                         {
-                            chain.Frames.Add(ParseFrameJson(frameNode.AsObject()));
+                            while (NextObjectInArray(ref reader))
+                            {
+                                result.AnimationChains.Add(ParseChainJson(ref reader));
+                            }
                         }
-                    }
-
-                    result.AnimationChains.Add(chain);
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
                 }
             }
 
             return result;
         }
 
-        private static AnimationFrameSave ParseFrameJson(JsonObject frameObject)
+        private static AnimationChainSave ParseChainJson(ref Utf8JsonReader reader)
+        {
+            AnimationChainSave chain = new AnimationChainSave();
+            chain.Name = string.Empty;
+            chain.PingPong = false;
+            chain.Reverse = false;
+            // Loop defaults to true, so only an explicit false turns it off.
+            chain.Loop = true;
+
+            while (NextProperty(ref reader, out string name))
+            {
+                switch (name)
+                {
+                    case "name": chain.Name = ReadString(ref reader) ?? string.Empty; break;
+                    case "pingPong": if (IsValue(ref reader)) chain.PingPong = reader.GetBoolean(); break;
+                    case "reverse": if (IsValue(ref reader)) chain.Reverse = reader.GetBoolean(); break;
+                    case "loop": if (IsValue(ref reader)) chain.Loop = reader.GetBoolean(); break;
+                    case "frames":
+                        if (IsArray(ref reader))
+                        {
+                            while (NextObjectInArray(ref reader))
+                            {
+                                chain.Frames.Add(ParseFrameJson(ref reader));
+                            }
+                        }
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
+            }
+
+            return chain;
+        }
+
+        private static AnimationFrameSave ParseFrameJson(ref Utf8JsonReader reader)
         {
             AnimationFrameSave frame = new AnimationFrameSave();
 
-            frame.TextureName = frameObject["textureName"]?.GetValue<string>() ?? string.Empty;
-            frame.FrameLength = JsonFloat(frameObject, "frameLength");
-            frame.LeftCoordinate = JsonFloat(frameObject, "leftCoordinate");
-            frame.RightCoordinate = JsonFloat(frameObject, "rightCoordinate", 1);
-            frame.TopCoordinate = JsonFloat(frameObject, "topCoordinate");
-            frame.BottomCoordinate = JsonFloat(frameObject, "bottomCoordinate", 1);
-            frame.FlipHorizontal = JsonBool(frameObject, "flipHorizontal");
-            frame.FlipVertical = JsonBool(frameObject, "flipVertical");
-            frame.FlipDiagonal = JsonBool(frameObject, "flipDiagonal");
-            frame.RelativeX = JsonFloat(frameObject, "relativeX");
-            frame.RelativeY = JsonFloat(frameObject, "relativeY");
+            frame.TextureName = string.Empty;
+            frame.FrameLength = 0;
+            frame.LeftCoordinate = 0;
+            frame.RightCoordinate = 1;
+            frame.TopCoordinate = 0;
+            frame.BottomCoordinate = 1;
+            frame.FlipHorizontal = false;
+            frame.FlipVertical = false;
+            frame.FlipDiagonal = false;
+            frame.RelativeX = 0;
+            frame.RelativeY = 0;
+            frame.Red = null;
+            frame.Green = null;
+            frame.Blue = null;
+            frame.Alpha = null;
+            frame.SkipOffsetKeyframe = false;
+            frame.SkipColorKeyframe = false;
+            frame.OffsetInterpolation = null;
+            frame.OffsetEasing = null;
+            frame.ColorInterpolation = null;
+            frame.ColorEasing = null;
 
-            // Stored as signed ints on purpose: negative values subtract under the Add operation.
-            frame.Red = JsonNullableInt(frameObject, "red");
-            frame.Green = JsonNullableInt(frameObject, "green");
-            frame.Blue = JsonNullableInt(frameObject, "blue");
-            frame.Alpha = JsonNullableInt(frameObject, "alpha");
-
-            if (frameObject["colorOperation"] is JsonValue colorOperation)
+            while (NextProperty(ref reader, out string name))
             {
-                frame.ColorOperation = (AnimationFrameColorOperation)Enum.Parse(
-                    typeof(AnimationFrameColorOperation), colorOperation.GetValue<string>());
-            }
-
-            // Keyframe interpolation: curve names are kept as the raw strings so unknown names survive a save.
-            frame.SkipOffsetKeyframe = JsonBool(frameObject, "skipOffsetKeyframe");
-            frame.SkipColorKeyframe = JsonBool(frameObject, "skipColorKeyframe");
-            frame.OffsetInterpolation = JsonString(frameObject, "offsetInterpolation");
-            frame.OffsetEasing = JsonString(frameObject, "offsetEasing");
-            frame.ColorInterpolation = JsonString(frameObject, "colorInterpolation");
-            frame.ColorEasing = JsonString(frameObject, "colorEasing");
-
-            if (frameObject["shapes"] is JsonObject shapes)
-            {
-                frame.ShapeCollectionSave = ParseShapesJson(shapes);
-            }
-
-            if (frameObject["events"] is JsonArray events)
-            {
-                foreach (JsonNode eventNode in events)
+                switch (name)
                 {
-                    if (eventNode is JsonObject eventObject)
-                    {
-                        frame.Events.Add(new FlatRedBall.Graphics.Animation.AnimationFrameEvent
+                    case "textureName": frame.TextureName = ReadString(ref reader) ?? string.Empty; break;
+                    case "frameLength": if (IsValue(ref reader)) frame.FrameLength = reader.GetSingle(); break;
+                    case "leftCoordinate": if (IsValue(ref reader)) frame.LeftCoordinate = reader.GetSingle(); break;
+                    case "rightCoordinate": if (IsValue(ref reader)) frame.RightCoordinate = reader.GetSingle(); break;
+                    case "topCoordinate": if (IsValue(ref reader)) frame.TopCoordinate = reader.GetSingle(); break;
+                    case "bottomCoordinate": if (IsValue(ref reader)) frame.BottomCoordinate = reader.GetSingle(); break;
+                    case "flipHorizontal": if (IsValue(ref reader)) frame.FlipHorizontal = reader.GetBoolean(); break;
+                    case "flipVertical": if (IsValue(ref reader)) frame.FlipVertical = reader.GetBoolean(); break;
+                    case "flipDiagonal": if (IsValue(ref reader)) frame.FlipDiagonal = reader.GetBoolean(); break;
+                    case "relativeX": if (IsValue(ref reader)) frame.RelativeX = reader.GetSingle(); break;
+                    case "relativeY": if (IsValue(ref reader)) frame.RelativeY = reader.GetSingle(); break;
+                    // Stored as signed ints on purpose: negative values subtract under the Add operation.
+                    case "red": if (IsValue(ref reader)) frame.Red = reader.GetInt32(); break;
+                    case "green": if (IsValue(ref reader)) frame.Green = reader.GetInt32(); break;
+                    case "blue": if (IsValue(ref reader)) frame.Blue = reader.GetInt32(); break;
+                    case "alpha": if (IsValue(ref reader)) frame.Alpha = reader.GetInt32(); break;
+                    case "colorOperation":
+                        if (IsValue(ref reader)) frame.ColorOperation = (AnimationFrameColorOperation)Enum.Parse(
+                            typeof(AnimationFrameColorOperation), reader.GetString());
+                        break;
+                    // Keyframe interpolation: curve names are kept as the raw strings so unknown names survive a save.
+                    case "skipOffsetKeyframe": if (IsValue(ref reader)) frame.SkipOffsetKeyframe = reader.GetBoolean(); break;
+                    case "skipColorKeyframe": if (IsValue(ref reader)) frame.SkipColorKeyframe = reader.GetBoolean(); break;
+                    case "offsetInterpolation": frame.OffsetInterpolation = ReadString(ref reader); break;
+                    case "offsetEasing": frame.OffsetEasing = ReadString(ref reader); break;
+                    case "colorInterpolation": frame.ColorInterpolation = ReadString(ref reader); break;
+                    case "colorEasing": frame.ColorEasing = ReadString(ref reader); break;
+                    case "shapes":
+                        if (reader.TokenType == JsonTokenType.StartObject)
                         {
-                            Name = JsonString(eventObject, "name") ?? string.Empty,
-                            Data = JsonString(eventObject, "data"),
-                        });
-                    }
+                            frame.ShapeCollectionSave = ParseShapesJson(ref reader);
+                        }
+                        else
+                        {
+                            reader.Skip();
+                        }
+                        break;
+                    case "events":
+                        if (IsArray(ref reader))
+                        {
+                            while (NextObjectInArray(ref reader))
+                            {
+                                var frameEvent = new FlatRedBall.Graphics.Animation.AnimationFrameEvent { Name = string.Empty };
+                                while (NextProperty(ref reader, out string eventPropertyName))
+                                {
+                                    switch (eventPropertyName)
+                                    {
+                                        case "name": frameEvent.Name = ReadString(ref reader) ?? string.Empty; break;
+                                        case "data": frameEvent.Data = ReadString(ref reader); break;
+                                        default: reader.Skip(); break;
+                                    }
+                                }
+                                frame.Events.Add(frameEvent);
+                            }
+                        }
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
                 }
             }
 
             return frame;
         }
 
-        private static global::FlatRedBall.Content.Math.Geometry.ShapeCollectionSave ParseShapesJson(JsonObject shapesObject)
+        private static global::FlatRedBall.Content.Math.Geometry.ShapeCollectionSave ParseShapesJson(ref Utf8JsonReader reader)
         {
             var shapes = new global::FlatRedBall.Content.Math.Geometry.ShapeCollectionSave();
 
-            if (shapesObject["rectangles"] is JsonArray rectangles)
+            while (NextProperty(ref reader, out string name))
             {
-                foreach (JsonNode node in rectangles)
+                switch (name)
                 {
-                    JsonObject rectangleObject = node.AsObject();
-                    var rectangle = new global::FlatRedBall.Content.Math.Geometry.AxisAlignedRectangleSave();
-                    rectangle.Name = rectangleObject["name"]?.GetValue<string>() ?? string.Empty;
-                    rectangle.X = JsonFloat(rectangleObject, "x");
-                    rectangle.Y = JsonFloat(rectangleObject, "y");
-                    rectangle.Z = JsonFloat(rectangleObject, "z");
-                    rectangle.ScaleX = JsonFloat(rectangleObject, "scaleX", 16);
-                    rectangle.ScaleY = JsonFloat(rectangleObject, "scaleY", 16);
-                    rectangle.Alpha = JsonFloat(rectangleObject, "alpha", 1);
-                    rectangle.Red = JsonFloat(rectangleObject, "red", 1);
-                    rectangle.Green = JsonFloat(rectangleObject, "green", 1);
-                    rectangle.Blue = JsonFloat(rectangleObject, "blue", 1);
-                    rectangle.SkipOffsetKeyframe = JsonBool(rectangleObject, "skipOffsetKeyframe");
-                    rectangle.OffsetInterpolation = JsonString(rectangleObject, "offsetInterpolation");
-                    rectangle.OffsetEasing = JsonString(rectangleObject, "offsetEasing");
-                    rectangle.SkipSizeKeyframe = JsonBool(rectangleObject, "skipSizeKeyframe");
-                    rectangle.SizeInterpolation = JsonString(rectangleObject, "sizeInterpolation");
-                    rectangle.SizeEasing = JsonString(rectangleObject, "sizeEasing");
-                    shapes.AxisAlignedRectangleSaves.Add(rectangle);
-                }
-            }
-
-            if (shapesObject["circles"] is JsonArray circles)
-            {
-                foreach (JsonNode node in circles)
-                {
-                    JsonObject circleObject = node.AsObject();
-                    var circle = new global::FlatRedBall.Content.Math.Geometry.CircleSave();
-                    circle.Name = circleObject["name"]?.GetValue<string>() ?? string.Empty;
-                    circle.X = JsonFloat(circleObject, "x");
-                    circle.Y = JsonFloat(circleObject, "y");
-                    circle.Z = JsonFloat(circleObject, "z");
-                    circle.Radius = JsonFloat(circleObject, "radius", 16);
-                    circle.Alpha = JsonFloat(circleObject, "alpha", 1);
-                    circle.Red = JsonFloat(circleObject, "red", 1);
-                    circle.Green = JsonFloat(circleObject, "green", 1);
-                    circle.Blue = JsonFloat(circleObject, "blue", 1);
-                    circle.SkipOffsetKeyframe = JsonBool(circleObject, "skipOffsetKeyframe");
-                    circle.OffsetInterpolation = JsonString(circleObject, "offsetInterpolation");
-                    circle.OffsetEasing = JsonString(circleObject, "offsetEasing");
-                    circle.SkipSizeKeyframe = JsonBool(circleObject, "skipSizeKeyframe");
-                    circle.SizeInterpolation = JsonString(circleObject, "sizeInterpolation");
-                    circle.SizeEasing = JsonString(circleObject, "sizeEasing");
-                    shapes.CircleSaves.Add(circle);
-                }
-            }
-
-            if (shapesObject["polygons"] is JsonArray polygons)
-            {
-                foreach (JsonNode node in polygons)
-                {
-                    JsonObject polygonObject = node.AsObject();
-                    var polygon = new global::FlatRedBall.Content.Polygon.PolygonSave();
-                    polygon.Name = polygonObject["name"]?.GetValue<string>() ?? string.Empty;
-                    polygon.X = JsonFloat(polygonObject, "x");
-                    polygon.Y = JsonFloat(polygonObject, "y");
-                    polygon.Z = JsonFloat(polygonObject, "z");
-                    polygon.Alpha = JsonFloat(polygonObject, "alpha", 1);
-                    polygon.Red = JsonFloat(polygonObject, "red", 1);
-                    polygon.Green = JsonFloat(polygonObject, "green", 1);
-                    polygon.Blue = JsonFloat(polygonObject, "blue", 1);
-                    polygon.SkipOffsetKeyframe = JsonBool(polygonObject, "skipOffsetKeyframe");
-                    polygon.OffsetInterpolation = JsonString(polygonObject, "offsetInterpolation");
-                    polygon.OffsetEasing = JsonString(polygonObject, "offsetEasing");
-                    polygon.SkipPointsKeyframe = JsonBool(polygonObject, "skipPointsKeyframe");
-                    polygon.PointsInterpolation = JsonString(polygonObject, "pointsInterpolation");
-                    polygon.PointsEasing = JsonString(polygonObject, "pointsEasing");
-
-                    var points = new List<global::FlatRedBall.Math.Geometry.Point>();
-                    if (polygonObject["points"] is JsonArray pointsArray)
-                    {
-                        foreach (JsonNode pointNode in pointsArray)
+                    case "rectangles":
+                        if (IsArray(ref reader))
                         {
-                            JsonObject pointObject = pointNode.AsObject();
-                            points.Add(new global::FlatRedBall.Math.Geometry.Point(
-                                JsonFloat(pointObject, "x"), JsonFloat(pointObject, "y")));
+                            while (NextObjectInArray(ref reader))
+                            {
+                                shapes.AxisAlignedRectangleSaves.Add(ParseRectangleJson(ref reader));
+                            }
                         }
-                    }
-                    polygon.Points = points.ToArray();
-
-                    shapes.PolygonSaves.Add(polygon);
+                        break;
+                    case "circles":
+                        if (IsArray(ref reader))
+                        {
+                            while (NextObjectInArray(ref reader))
+                            {
+                                shapes.CircleSaves.Add(ParseCircleJson(ref reader));
+                            }
+                        }
+                        break;
+                    case "polygons":
+                        if (IsArray(ref reader))
+                        {
+                            while (NextObjectInArray(ref reader))
+                            {
+                                shapes.PolygonSaves.Add(ParsePolygonJson(ref reader));
+                            }
+                        }
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
                 }
             }
 
             return shapes;
         }
 
-        private static float JsonFloat(JsonObject parent, string name, float defaultValue = 0) =>
-            parent[name] is JsonValue value ? value.GetValue<float>() : defaultValue;
+        private static global::FlatRedBall.Content.Math.Geometry.AxisAlignedRectangleSave ParseRectangleJson(ref Utf8JsonReader reader)
+        {
+            var rectangle = new global::FlatRedBall.Content.Math.Geometry.AxisAlignedRectangleSave();
+            rectangle.Name = string.Empty;
+            rectangle.X = 0;
+            rectangle.Y = 0;
+            rectangle.Z = 0;
+            rectangle.ScaleX = 16;
+            rectangle.ScaleY = 16;
+            rectangle.Alpha = 1;
+            rectangle.Red = 1;
+            rectangle.Green = 1;
+            rectangle.Blue = 1;
+            rectangle.SkipOffsetKeyframe = false;
+            rectangle.OffsetInterpolation = null;
+            rectangle.OffsetEasing = null;
+            rectangle.SkipSizeKeyframe = false;
+            rectangle.SizeInterpolation = null;
+            rectangle.SizeEasing = null;
 
-        private static bool JsonBool(JsonObject parent, string name) =>
-            parent[name] is JsonValue value && value.GetValue<bool>();
+            while (NextProperty(ref reader, out string name))
+            {
+                switch (name)
+                {
+                    case "name": rectangle.Name = ReadString(ref reader) ?? string.Empty; break;
+                    case "x": if (IsValue(ref reader)) rectangle.X = reader.GetSingle(); break;
+                    case "y": if (IsValue(ref reader)) rectangle.Y = reader.GetSingle(); break;
+                    case "z": if (IsValue(ref reader)) rectangle.Z = reader.GetSingle(); break;
+                    case "scaleX": if (IsValue(ref reader)) rectangle.ScaleX = reader.GetSingle(); break;
+                    case "scaleY": if (IsValue(ref reader)) rectangle.ScaleY = reader.GetSingle(); break;
+                    case "alpha": if (IsValue(ref reader)) rectangle.Alpha = reader.GetSingle(); break;
+                    case "red": if (IsValue(ref reader)) rectangle.Red = reader.GetSingle(); break;
+                    case "green": if (IsValue(ref reader)) rectangle.Green = reader.GetSingle(); break;
+                    case "blue": if (IsValue(ref reader)) rectangle.Blue = reader.GetSingle(); break;
+                    case "skipOffsetKeyframe": if (IsValue(ref reader)) rectangle.SkipOffsetKeyframe = reader.GetBoolean(); break;
+                    case "offsetInterpolation": rectangle.OffsetInterpolation = ReadString(ref reader); break;
+                    case "offsetEasing": rectangle.OffsetEasing = ReadString(ref reader); break;
+                    case "skipSizeKeyframe": if (IsValue(ref reader)) rectangle.SkipSizeKeyframe = reader.GetBoolean(); break;
+                    case "sizeInterpolation": rectangle.SizeInterpolation = ReadString(ref reader); break;
+                    case "sizeEasing": rectangle.SizeEasing = ReadString(ref reader); break;
+                    default: reader.Skip(); break;
+                }
+            }
+
+            return rectangle;
+        }
+
+        private static global::FlatRedBall.Content.Math.Geometry.CircleSave ParseCircleJson(ref Utf8JsonReader reader)
+        {
+            var circle = new global::FlatRedBall.Content.Math.Geometry.CircleSave();
+            circle.Name = string.Empty;
+            circle.X = 0;
+            circle.Y = 0;
+            circle.Z = 0;
+            circle.Radius = 16;
+            circle.Alpha = 1;
+            circle.Red = 1;
+            circle.Green = 1;
+            circle.Blue = 1;
+            circle.SkipOffsetKeyframe = false;
+            circle.OffsetInterpolation = null;
+            circle.OffsetEasing = null;
+            circle.SkipSizeKeyframe = false;
+            circle.SizeInterpolation = null;
+            circle.SizeEasing = null;
+
+            while (NextProperty(ref reader, out string name))
+            {
+                switch (name)
+                {
+                    case "name": circle.Name = ReadString(ref reader) ?? string.Empty; break;
+                    case "x": if (IsValue(ref reader)) circle.X = reader.GetSingle(); break;
+                    case "y": if (IsValue(ref reader)) circle.Y = reader.GetSingle(); break;
+                    case "z": if (IsValue(ref reader)) circle.Z = reader.GetSingle(); break;
+                    case "radius": if (IsValue(ref reader)) circle.Radius = reader.GetSingle(); break;
+                    case "alpha": if (IsValue(ref reader)) circle.Alpha = reader.GetSingle(); break;
+                    case "red": if (IsValue(ref reader)) circle.Red = reader.GetSingle(); break;
+                    case "green": if (IsValue(ref reader)) circle.Green = reader.GetSingle(); break;
+                    case "blue": if (IsValue(ref reader)) circle.Blue = reader.GetSingle(); break;
+                    case "skipOffsetKeyframe": if (IsValue(ref reader)) circle.SkipOffsetKeyframe = reader.GetBoolean(); break;
+                    case "offsetInterpolation": circle.OffsetInterpolation = ReadString(ref reader); break;
+                    case "offsetEasing": circle.OffsetEasing = ReadString(ref reader); break;
+                    case "skipSizeKeyframe": if (IsValue(ref reader)) circle.SkipSizeKeyframe = reader.GetBoolean(); break;
+                    case "sizeInterpolation": circle.SizeInterpolation = ReadString(ref reader); break;
+                    case "sizeEasing": circle.SizeEasing = ReadString(ref reader); break;
+                    default: reader.Skip(); break;
+                }
+            }
+
+            return circle;
+        }
+
+        private static global::FlatRedBall.Content.Polygon.PolygonSave ParsePolygonJson(ref Utf8JsonReader reader)
+        {
+            var polygon = new global::FlatRedBall.Content.Polygon.PolygonSave();
+            polygon.Name = string.Empty;
+            polygon.X = 0;
+            polygon.Y = 0;
+            polygon.Z = 0;
+            polygon.Alpha = 1;
+            polygon.Red = 1;
+            polygon.Green = 1;
+            polygon.Blue = 1;
+            polygon.SkipOffsetKeyframe = false;
+            polygon.OffsetInterpolation = null;
+            polygon.OffsetEasing = null;
+            polygon.SkipPointsKeyframe = false;
+            polygon.PointsInterpolation = null;
+            polygon.PointsEasing = null;
+
+            var points = new List<global::FlatRedBall.Math.Geometry.Point>();
+
+            while (NextProperty(ref reader, out string name))
+            {
+                switch (name)
+                {
+                    case "name": polygon.Name = ReadString(ref reader) ?? string.Empty; break;
+                    case "x": if (IsValue(ref reader)) polygon.X = reader.GetSingle(); break;
+                    case "y": if (IsValue(ref reader)) polygon.Y = reader.GetSingle(); break;
+                    case "z": if (IsValue(ref reader)) polygon.Z = reader.GetSingle(); break;
+                    case "alpha": if (IsValue(ref reader)) polygon.Alpha = reader.GetSingle(); break;
+                    case "red": if (IsValue(ref reader)) polygon.Red = reader.GetSingle(); break;
+                    case "green": if (IsValue(ref reader)) polygon.Green = reader.GetSingle(); break;
+                    case "blue": if (IsValue(ref reader)) polygon.Blue = reader.GetSingle(); break;
+                    case "skipOffsetKeyframe": if (IsValue(ref reader)) polygon.SkipOffsetKeyframe = reader.GetBoolean(); break;
+                    case "offsetInterpolation": polygon.OffsetInterpolation = ReadString(ref reader); break;
+                    case "offsetEasing": polygon.OffsetEasing = ReadString(ref reader); break;
+                    case "skipPointsKeyframe": if (IsValue(ref reader)) polygon.SkipPointsKeyframe = reader.GetBoolean(); break;
+                    case "pointsInterpolation": polygon.PointsInterpolation = ReadString(ref reader); break;
+                    case "pointsEasing": polygon.PointsEasing = ReadString(ref reader); break;
+                    case "points":
+                        if (IsArray(ref reader))
+                        {
+                            while (NextObjectInArray(ref reader))
+                            {
+                                float x = 0;
+                                float y = 0;
+                                while (NextProperty(ref reader, out string pointPropertyName))
+                                {
+                                    switch (pointPropertyName)
+                                    {
+                                        case "x": if (IsValue(ref reader)) x = reader.GetSingle(); break;
+                                        case "y": if (IsValue(ref reader)) y = reader.GetSingle(); break;
+                                        default: reader.Skip(); break;
+                                    }
+                                }
+                                points.Add(new global::FlatRedBall.Math.Geometry.Point(x, y));
+                            }
+                        }
+                        break;
+                    default: reader.Skip(); break;
+                }
+            }
+
+            polygon.Points = points.ToArray();
+            return polygon;
+        }
+
+        /// <summary>
+        /// Advances to the value of the current object's next non-null property. Returns false at the end of the object.
+        /// </summary>
+        private static bool NextProperty(ref Utf8JsonReader reader, out string name)
+        {
+            while (true)
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.EndObject)
+                {
+                    name = null;
+                    return false;
+                }
+                name = reader.GetString();
+                reader.Read();
+                if (reader.TokenType != JsonTokenType.Null)
+                {
+                    return true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Advances to the next object in the current array, skipping anything that isn't an object.
+        /// Returns false at the end of the array.
+        /// </summary>
+        private static bool NextObjectInArray(ref Utf8JsonReader reader)
+        {
+            while (true)
+            {
+                reader.Read();
+                if (reader.TokenType == JsonTokenType.EndArray)
+                {
+                    return false;
+                }
+                if (reader.TokenType == JsonTokenType.StartObject)
+                {
+                    return true;
+                }
+                reader.Skip();
+            }
+        }
+
+        /// <summary>
+        /// True if the reader is on an array. Otherwise skips the value and returns false.
+        /// </summary>
+        private static bool IsArray(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType == JsonTokenType.StartArray)
+            {
+                return true;
+            }
+            reader.Skip();
+            return false;
+        }
+
+        /// <summary>
+        /// True if the reader is on a single value. An object or array is skipped and treated as absent.
+        /// </summary>
+        private static bool IsValue(ref Utf8JsonReader reader)
+        {
+            if (reader.TokenType == JsonTokenType.StartObject || reader.TokenType == JsonTokenType.StartArray)
+            {
+                reader.Skip();
+                return false;
+            }
+            return true;
+        }
 
         // A non-string value is treated as absent rather than throwing, matching how an unrecognized name plays back (snap).
-        private static string JsonString(JsonObject parent, string name) =>
-            parent[name] is JsonValue value && value.TryGetValue<string>(out string text) ? text : null;
-
-        private static int? JsonNullableInt(JsonObject parent, string name) =>
-            parent[name] is JsonValue value ? value.GetValue<int>() : (int?)null;
+        private static string ReadString(ref Utf8JsonReader reader) =>
+            IsValue(ref reader) && reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
 
         #endregion
 
