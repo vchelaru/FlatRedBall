@@ -140,9 +140,9 @@ internal static class NestedDotnetCli
         // The build's MSBuild worker nodes exit with it instead of lingering for 15 minutes holding the
         // inherited stdout/stderr pipe handles open.
         ["MSBUILDDISABLENODEREUSE"] = "1",
-        // Same for the Roslyn compiler server (VBCSCompiler.exe), which otherwise survives ~10 minutes.
-        ["UseSharedCompilation"] = "false",
-        // ...and for the SDK's own persistent MSBuild server process.
+        // The Roslyn compiler server (VBCSCompiler.exe) stays on: it does not hold the build's pipes open, and
+        // reusing a warm compiler cuts each nested build by about three seconds.
+        // Same as the worker nodes for the SDK's own persistent MSBuild server process.
         ["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0",
     };
 
