@@ -1,6 +1,7 @@
 # file: entity png
 AddToManagers | System.Boolean | editable | 
 CachedInstanceName | System.String | editable | 
+ConditionalCompilationSymbols | System.String | editable | 
 FilePath | FlatRedBall.IO.FilePath | editable | 
 HasPublicProperty | System.Boolean | editable | 
 ImageHeight | System.Int32 | read-only | 
@@ -19,6 +20,7 @@ UseContentPipeline | System.Boolean | editable |
 # file: screen png
 AddToManagers | System.Boolean | editable | 
 CachedInstanceName | System.String | editable | 
+ConditionalCompilationSymbols | System.String | editable | 
 FilePath | FlatRedBall.IO.FilePath | editable | 
 HasPublicProperty | System.Boolean | editable | 
 ImageHeight | System.Int32 | read-only | 
@@ -38,6 +40,7 @@ UseContentPipeline | System.Boolean | editable |
 # file: screen png not loaded at runtime
 AddToManagers | System.Boolean | editable | 
 CachedInstanceName | System.String | editable | 
+ConditionalCompilationSymbols | System.String | editable | 
 FilePath | FlatRedBall.IO.FilePath | editable | 
 ImageHeight | System.Int32 | read-only | 
 ImageWidth | System.Int32 | read-only | 
@@ -52,6 +55,7 @@ UseContentPipeline | System.Boolean | editable |
 # file: global csv
 AddToManagers | System.Boolean | editable | 
 CachedInstanceName | System.String | editable | 
+ConditionalCompilationSymbols | System.String | editable | 
 CreatesDictionary | System.Boolean | editable | 
 CsvDelimiter | FlatRedBall.Glue.SaveClasses.AvailableDelimiters | editable | 
 FilePath | FlatRedBall.IO.FilePath | editable | 
@@ -71,6 +75,7 @@ UniformRowType | System.String | editable | <NONE>; string[]; string
 # file: entity csv
 AddToManagers | System.Boolean | editable | 
 CachedInstanceName | System.String | editable | 
+ConditionalCompilationSymbols | System.String | editable | 
 CreatesDictionary | System.Boolean | editable | 
 CsvDelimiter | FlatRedBall.Glue.SaveClasses.AvailableDelimiters | editable | 
 FilePath | FlatRedBall.IO.FilePath | editable | 
@@ -90,6 +95,7 @@ UniformRowType | System.String | editable | <NONE>; string[]; string
 # file: global txt as csv
 AddToManagers | System.Boolean | editable | 
 CachedInstanceName | System.String | editable | 
+ConditionalCompilationSymbols | System.String | editable | 
 CreatesDictionary | System.Boolean | editable | 
 CsvDelimiter | FlatRedBall.Glue.SaveClasses.AvailableDelimiters | editable | 
 FilePath | FlatRedBall.IO.FilePath | editable | 
@@ -110,6 +116,7 @@ UniformRowType | System.String | editable | <NONE>; string[]; string
 # file: global txt
 AddToManagers | System.Boolean | editable | 
 CachedInstanceName | System.String | editable | 
+ConditionalCompilationSymbols | System.String | editable | 
 FilePath | FlatRedBall.IO.FilePath | editable | 
 HasPublicProperty | System.Boolean | editable | 
 IncludeDirectoryRelativeToContainer | System.Boolean | editable | 
@@ -126,6 +133,7 @@ TreatAsCsv | System.Boolean | editable |
 # file: screen achx
 AddToManagers | System.Boolean | editable | 
 CachedInstanceName | System.String | editable | 
+ConditionalCompilationSymbols | System.String | editable | 
 FilePath | FlatRedBall.IO.FilePath | editable | 
 HasPublicProperty | System.Boolean | editable | 
 IncludeDirectoryRelativeToContainer | System.Boolean | editable | 
@@ -143,6 +151,7 @@ UseContentPipeline | System.Boolean | editable |
 # file: entity png from wildcard
 AddToManagers | System.Boolean | read-only | 
 CachedInstanceName | System.String | editable | 
+ConditionalCompilationSymbols | System.String | read-only | 
 FilePath | FlatRedBall.IO.FilePath | editable | 
 HasPublicProperty | System.Boolean | read-only | 
 ImageHeight | System.Int32 | read-only | 

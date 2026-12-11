@@ -161,10 +161,10 @@ namespace FlatRedBall.Glue.SaveClasses
 
             if (string.IsNullOrEmpty(instance.SourceFile))
             {
-                // SourceFile itself stays visible, otherwise it could never be set.
+                // SourceFile itself stays visible, otherwise it could never be set. ConditionalCompilationSymbols
+                // stays too: it wraps the file's generated code in #if, which has nothing to do with a source file.
                 hidden.Add(nameof(ReferencedFileSave.BuildTool));
                 hidden.Add(nameof(ReferencedFileSave.AdditionalArguments));
-                hidden.Add(nameof(ReferencedFileSave.ConditionalCompilationSymbols));
             }
 
             return hidden;

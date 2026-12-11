@@ -117,6 +117,22 @@ public class SetFilePropertyCommandTests
     }
 
     [StaFact]
+    public void SetFileProperty_ShouldSetConditionalCompilationSymbols_OnAFileWithNoSourceFile()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+        AddFile(project, "Screens/GameScreen/Hit.wav", Wav, "--element", "GameScreen");
+
+        var (exitCode, output) = Run("set-file-property", project.Root, "--element", "GameScreen", "--file", "Hit",
+            "--property", "ConditionalCompilationSymbols", "--value", "DESKTOP_GL", "--json");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        File(ReadJson(project, "Screens", "GameScreen.glsj"), "Screens/GameScreen/Hit.wav")
+            .GetProperty("ConditionalCompilationSymbols").GetString().ShouldBe("DESKTOP_GL");
+        var generated = System.IO.File.ReadAllText(Path.Combine(project.Root, "Beefball", "Screens", "GameScreen.Generated.cs"));
+        generated.ShouldContain("#if DESKTOP_GL", Case.Sensitive);
+    }
+
+    [StaFact]
     public void SetFileProperty_ShouldRegenerateGlobalContent_ForAGlobalFile()
     {
         using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
