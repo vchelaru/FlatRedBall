@@ -154,6 +154,51 @@ public class AnimationChainListSaveAchjTests : IDisposable
     }
 
     [Fact]
+    public void FromFile_AchjNullOrObjectValues_ShouldFallBackToDefaults()
+    {
+        string path = Write("a.achj", """
+            {
+              "unknownKey": { "nested": [1, 2, { "x": 3 }] },
+              "animationChains": [
+                { "name": null, "loop": null, "frames": [
+                  { "textureName": null, "rightCoordinate": { "bad": 1 }, "red": null, "offsetEasing": 5 }
+                ] }
+              ]
+            }
+            """);
+
+        var chain = AnimationChainListSave.FromFile(path).AnimationChains.ShouldHaveSingleItem();
+        chain.Name.ShouldBe(string.Empty);
+        chain.Loop.ShouldBeTrue();
+
+        var frame = chain.Frames.ShouldHaveSingleItem();
+        frame.TextureName.ShouldBe(string.Empty);
+        frame.RightCoordinate.ShouldBe(1);
+        frame.Red.ShouldBeNull();
+        frame.OffsetEasing.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ToAnimationChainList_MissingTexture_ShouldReportTheChainError()
+    {
+        string path = Write("a.achj", """
+            {
+              "animationChains": [
+                { "name": "Broken", "frames": [ { "textureName": "DoesNotExist.png", "frameLength": 1 } ] }
+              ]
+            }
+            """);
+
+        var save = AnimationChainListSave.FromFile(path);
+
+        Should.Throw<Exception>(() => save.ToAnimationChainList("Test", throwError: true))
+            .Message.ShouldBe("Error loading AnimationChain");
+
+        var list = save.ToAnimationChainList("Test", throwError: false);
+        list.Count.ShouldBe(0);
+    }
+
+    [Fact]
     public void FromFile_Achj_ShouldReadShapes()
     {
         string path = Write("a.achj", """
