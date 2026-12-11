@@ -51,9 +51,10 @@ public class GumJsonProjectLoadingTests : IDisposable
     }
 
     /// <summary>Saves a project with one screen and one component, and returns the project file's path.</summary>
-    string SaveProject(string projectFileName, Action<ComponentSave> customizeComponent = null)
+    string SaveProject(string projectFileName, Action<ComponentSave> customizeComponent = null, Action<GumProjectSave> customizeProject = null)
     {
         var project = new GumProjectSave();
+        customizeProject?.Invoke(project);
 
         var screen = new ScreenSave { Name = "MainScreen" };
         project.Screens.Add(screen);
@@ -102,6 +103,22 @@ public class GumJsonProjectLoadingTests : IDisposable
         referenced.ShouldContain(expectedComponent);
         referenced.Count(item => item.EndsWith("x", StringComparison.OrdinalIgnoreCase) && projectFile.EndsWith("j"))
             .ShouldBe(0, "a .gumj project must not list XML element files");
+    }
+
+    // The project's referenced files are what Glue adds to the game's projects, so a missing behavior file
+    // was never in the web build's Content.zip.
+    [Theory]
+    [InlineData("GumProject.gumx", "Behaviors/ButtonBehavior.behx")]
+    [InlineData("GumProject.gumj", "Behaviors/ButtonBehavior.behj")]
+    public void ReferencedFiles_OfProject_IncludeBehaviorFilesInTheProjectsFormat(string projectFile, string expectedBehavior)
+    {
+        var path = SaveProject(projectFile, customizeProject: project =>
+            project.BehaviorReferences.Add(new Gum.DataTypes.Behaviors.BehaviorReference { Name = "ButtonBehavior" }));
+        // The project's save does not write behaviors.
+        Directory.CreateDirectory(Path.Combine(_directory, "Behaviors"));
+        new Gum.DataTypes.Behaviors.BehaviorSave { Name = "ButtonBehavior" }.Save(Path.Combine(_directory, expectedBehavior));
+
+        ReferencedFilesOf(path).ShouldContain(expectedBehavior);
     }
 
     [Fact]

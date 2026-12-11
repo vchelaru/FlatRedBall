@@ -111,6 +111,13 @@ namespace GumPlugin.Managers
                 AddElementFileFor(listToFill, element, projectOrDisk);
             }
 
+            // GumIdb loads every behavior the project lists, so the game needs the files as much as the elements.
+            var gumFolder = FileManager.GetDirectory(gumProjectSave.FullFileName);
+            foreach (var behaviorReference in gumProjectSave.BehaviorReferences)
+            {
+                listToFill.Add(FileManager.RemoveDotDotSlash(gumFolder + behaviorReference.GetRelativeFilePath(AppState.Self.IsJsonProject)));
+            }
+
             StringFunctions.RemoveDuplicates(listToFill);
         }
 
