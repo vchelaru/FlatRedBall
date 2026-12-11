@@ -211,13 +211,19 @@ public class ReferencedFileSaveHiddenMembersTests
         var hidden = rfs.GetHiddenMemberNames();
         Assert.Contains(nameof(ReferencedFileSave.BuildTool), hidden);
         Assert.Contains(nameof(ReferencedFileSave.AdditionalArguments), hidden);
-        Assert.Contains(nameof(ReferencedFileSave.ConditionalCompilationSymbols), hidden);
         Assert.DoesNotContain(nameof(ReferencedFileSave.SourceFile), hidden);
 
         rfs.SourceFile = "Source/a.psd";
         hidden = rfs.GetHiddenMemberNames();
         Assert.DoesNotContain(nameof(ReferencedFileSave.BuildTool), hidden);
         Assert.DoesNotContain(nameof(ReferencedFileSave.AdditionalArguments), hidden);
-        Assert.DoesNotContain(nameof(ReferencedFileSave.ConditionalCompilationSymbols), hidden);
+    }
+
+    [Fact]
+    public void ConditionalCompilationSymbols_ShownWithoutSourceFile()
+    {
+        var rfs = InEntity("a.png");
+
+        Assert.DoesNotContain(nameof(ReferencedFileSave.ConditionalCompilationSymbols), rfs.GetHiddenMemberNames());
     }
 }

@@ -63,7 +63,7 @@ public class ReferencedFileSaveSettingsLogicTests : IDisposable
         ignored.ShouldContain(nameof(ReferencedFileSave.DestroyOnUnload));
         ignored.ShouldContain(nameof(ReferencedFileSave.BuildTool));
         ignored.ShouldContain(nameof(ReferencedFileSave.AdditionalArguments));
-        ignored.ShouldContain(nameof(ReferencedFileSave.ConditionalCompilationSymbols));
+        ignored.ShouldNotContain(nameof(ReferencedFileSave.ConditionalCompilationSymbols));
     }
 
     [Fact]
