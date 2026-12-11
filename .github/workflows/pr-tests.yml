@@ -51,6 +51,62 @@ jobs:
     - name: Run unit tests
       run: dotnet test 'FlatRedBall\FRBDK\Glue\Glue with All.sln' -c Debug --filter "Category!=BuildSmoke&Category!=LiveGame&Category!=SdkMatrix" --blame-hang-timeout 10m
 
+    # Everything above this line covers the Glue editor only. The steps below cover the engine,
+    # which otherwise gets compiled just once per release by Engine.yml -- long after the commit
+    # that broke it.
+    - name: Run engine unit tests
+      run: dotnet test 'FlatRedBall\Tests\EngineUnitTests\EngineUnitTests.sln' -c Debug
+
+    # TestProjectDesktopNet6 deliberately does not appear here. Its 440 *.Generated.cs files are
+    # gitignored, so it only compiles where Glue has already regenerated it -- a clean checkout
+    # cannot build it. scripts/Test-DownstreamBuilds.ps1 covers it locally instead.
+
+    # DebugAutoBuild is the configuration Glue uses to rebuild the engine during live edit, and the
+    # only one where FlatRedBall.Forms references SkiaGum at all. Plain Debug does not evaluate that
+    # reference, so a broken one survives every other check in this file.
+    - name: Build Forms under the Glue live-edit configuration
+      run: dotnet build 'FlatRedBall\Engines\Forms\FlatRedBall.Forms\FlatRedBall.Forms.DesktopGLNet6.sln' -c DebugAutoBuild
+
+    # The only sample built here. It exists to demonstrate IDrawableBatch against a third-party
+    # library (MonoGame.Extended), so it is the one sample whose value depends on still compiling
+    # against both the current engine and a package version we do not control. The rest of
+    # Samples\ is unbuilt by CI.
+    - name: Build the MonoGame.Extended particle sample
+      run: dotnet build 'FlatRedBall\Samples\MonoGameExtendedParticles\MonoGameExtendedParticles.sln' -c Debug
+
+  # Split out of `test`, where it was about 7 of that job's 14 minutes and ran in series with everything
+  # else. Its own runner costs a duplicate Checkout/Install .NET/Build, which is less than the wall clock
+  # it frees.
+  live-game:
+    runs-on: windows-latest
+    steps:
+    - name: Checkout FRB
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+        path: 'FlatRedBall'
+
+    - name: Checkout Gum
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ github.repository_owner }}/Gum
+        fetch-depth: 1
+        path: 'Gum'
+
+    - name: Install .NET
+      uses: actions/setup-dotnet@v3
+      with:
+        dotnet-version: |
+          6.0.x
+          8.0.x
+          9.0.x
+
+    - name: Setup MSBuild.exe
+      uses: microsoft/setup-msbuild@v1.0.2
+
+    - name: Build
+      run: dotnet build -c Debug 'FlatRedBall\FRBDK\Glue\Glue with All.sln'
+
     # The runners have no GPU, so opengl32.dll resolves to Windows' generic OpenGL 1.1, which has no
     # framebuffer objects - MonoGame's GraphicsDevice refuses to initialize on it and the game dies at
     # startup. Mesa's llvmpipe is a software rasterizer that provides a modern GL; Windows resolves
@@ -88,9 +144,7 @@ jobs:
         Write-Host "Mesa GL runtime at $($opengl.Directory.FullName)"
 
     # Category=LiveGame builds Samples/EditorTest1, launches its real .exe, and drives it over the live-edit
-    # socket protocol (see LiveGameProcess.cs), so it needs a real MonoGame DesktopGL window. Its own step,
-    # not folded into the run above, so a wedged game process is attributed here. Around three minutes, and
-    # ahead of the smoke test below so a failure here shows up without waiting out the slowest step.
+    # socket protocol (see LiveGameProcess.cs), so it needs a real MonoGame DesktopGL window.
     #
     # Retried once on failure: this category drives a real OS process over a real TCP socket
     # (GameConnectionManager), so it is occasionally susceptible to CI-environment socket/timing flakes
@@ -115,38 +169,23 @@ jobs:
         }
         exit $LASTEXITCODE
 
-    # Everything above this line covers the Glue editor only. The steps below cover the engine,
-    # which otherwise gets compiled just once per release by Engine.yml -- long after the commit
-    # that broke it.
-    - name: Run engine unit tests
-      run: dotnet test 'FlatRedBall\Tests\EngineUnitTests\EngineUnitTests.sln' -c Debug
-
-    # TestProjectDesktopNet6 deliberately does not appear here. Its 440 *.Generated.cs files are
-    # gitignored, so it only compiles where Glue has already regenerated it -- a clean checkout
-    # cannot build it. scripts/Test-DownstreamBuilds.ps1 covers it locally instead.
-
-    # DebugAutoBuild is the configuration Glue uses to rebuild the engine during live edit, and the
-    # only one where FlatRedBall.Forms references SkiaGum at all. Plain Debug does not evaluate that
-    # reference, so a broken one survives every other check in this file.
-    - name: Build Forms under the Glue live-edit configuration
-      run: dotnet build 'FlatRedBall\Engines\Forms\FlatRedBall.Forms\FlatRedBall.Forms.DesktopGLNet6.sln' -c DebugAutoBuild
-
-    # The only sample built here. It exists to demonstrate IDrawableBatch against a third-party
-    # library (MonoGame.Extended), so it is the one sample whose value depends on still compiling
-    # against both the current engine and a package version we do not control. The rest of
-    # Samples\ is unbuilt by CI.
-    - name: Build the MonoGame.Extended particle sample
-      run: dotnet build 'FlatRedBall\Samples\MonoGameExtendedParticles\MonoGameExtendedParticles.sln' -c Debug
-
-  # Split out from the `test` job: at ~10 minutes this was the single slowest step in that job
-  # by far -- 69 tests, each copying a sample project out of the repo and loading it through a real
-  # headless editor -- so it was serializing after Build/unit-tests/live-game-tests instead of running
-  # alongside them. Its own job runs in parallel with `test` on a separate runner, at the cost of
-  # duplicating Checkout/Install .NET/Build here (~5 min) -- worth it since that duplicated setup is
-  # smaller than the wall-clock this unblocks. Needs the net9 SDK (installed below) and network access
-  # for the first NuGet restore.
+  # Category=BuildSmoke, each test loading or building a real project through a headless editor. It runs
+  # on its own runners in parallel with `test` at the cost of a duplicate Checkout/Install .NET/Build.
+  # The test assembly runs serially (Glue's singletons), so the only way to parallelize it is separate
+  # jobs: one shard for the in-process GlueCli command tests (namespace GlueUnitTests.Cli) and one for the
+  # rest (mostly tests that run nested dotnet builds). The two filters are complements, so no test can
+  # fall between them. Needs the net9 SDK (installed below) and network access for the first NuGet restore.
   smoke-test:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: cli
+            filter: Category=BuildSmoke&FullyQualifiedName~GlueUnitTests.Cli.
+          - shard: rest
+            filter: Category=BuildSmoke&FullyQualifiedName!~GlueUnitTests.Cli.
+    name: smoke-test (${{ matrix.shard }})
     steps:
     - name: Checkout FRB
       uses: actions/checkout@v4
@@ -176,7 +215,7 @@ jobs:
       run: dotnet build -c Debug 'FlatRedBall\FRBDK\Glue\Glue with All.sln'
 
     - name: Run new-project build smoke test
-      run: dotnet test 'FlatRedBall\FRBDK\Glue\Glue with All.sln' -c Debug --filter "Category=BuildSmoke" --blame-hang-timeout 15m
+      run: dotnet test 'FlatRedBall\FRBDK\Glue\Glue with All.sln' -c Debug --filter "${{ matrix.filter }}" --blame-hang-timeout 15m
 
   # GlueCommon (and anything landing alongside it, see #2276) is the one part of the Glue editor with
   # no Windows/WPF dependency, so it and its tests build and run on Linux too. A separate job, not a
