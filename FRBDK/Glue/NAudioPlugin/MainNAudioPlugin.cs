@@ -7,6 +7,7 @@ using FlatRedBall.Glue.Plugins.Interfaces;
 using FlatRedBall.Glue.SaveClasses;
 using FlatRedBall.Glue.Utilities;
 using FlatRedBall.Glue.VSHelpers;
+using FlatRedBall.Glue.VSHelpers.Projects;
 using NAudioPlugin.CodeGenerators;
 using NAudioPlugin.Managers;
 using System;
@@ -81,8 +82,23 @@ namespace NAudioPlugin
 
                 codeItemAdder.PerformAddAndSaveTask(thisAssembly);
 
-                var nugetPackageName = "NAudio";
-                GlueCommands.Self.ProjectCommands.AddNugetIfNotAdded(nugetPackageName, "2.1.0");
+                var dotNetVersion = _glueState.CurrentMainProject?.DotNetVersion;
+
+                if (NAudioPackageManager.UsesNAudio3(dotNetVersion))
+                {
+                    // AddNugetIfNotAdded also adds to synced projects, so clean those up too.
+                    var projects = new List<VisualStudioProject> { _glueState.CurrentMainProject };
+                    projects.AddRange(_glueState.SyncedProjects.OfType<VisualStudioProject>());
+                    foreach (var project in projects)
+                    {
+                        NAudioPackageManager.RemoveLegacyPackage(project);
+                    }
+                }
+
+                foreach (var (name, version) in NAudioPackageManager.GetPackagesToAdd(dotNetVersion))
+                {
+                    GlueCommands.Self.ProjectCommands.AddNugetIfNotAdded(name, version);
+                }
 
                 GlueCommands.Self.ProjectCommands.SaveProjects();
 

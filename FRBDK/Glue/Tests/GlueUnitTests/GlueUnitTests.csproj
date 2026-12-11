@@ -32,6 +32,7 @@
     <ProjectReference Include="..\..\GameCommunicationPlugin\GameCommunicationPlugin.csproj" />
     <ProjectReference Include="..\..\CompilerPlugin\CompilerPlugin.csproj" />
     <ProjectReference Include="..\..\GlueCli\GlueCli.csproj" />
+    <ProjectReference Include="..\..\NAudioPlugin\NAudioPlugin.csproj" />
   </ItemGroup>
 
   <ItemGroup>
