@@ -42,12 +42,46 @@ namespace NAudioPlugin.Managers
         /// Removes the NAudio 2.x meta-package that this plugin added before the game moved to net9.0.
         /// Left in place, it pulls NAudio.Core 2.x types in next to NAudio.Core 3.
         /// </summary>
-        public static void RemoveLegacyPackage(VisualStudioProject project)
+        public static bool RemoveLegacyPackage(VisualStudioProject project)
         {
             if (project.HasPackage(LegacyPackageName, out var version) && GetMajorVersion(version) < 3)
             {
                 project.RemoveNugetPackage(LegacyPackageName);
+                return true;
             }
+            return false;
+        }
+
+        /// <summary>
+        /// Gives each project (the main project and its synced projects) the packages for its own framework.
+        /// Web projects get none: NAudio_Song is compiled out under WEB. Returns whether anything changed.
+        /// </summary>
+        public static bool AddPackages(IEnumerable<VisualStudioProject> projects)
+        {
+            var changed = false;
+            foreach (var project in projects)
+            {
+                if (project is KniWebProject)
+                {
+                    continue;
+                }
+
+                var dotNetVersion = project.DotNetVersion;
+                if (UsesNAudio3(dotNetVersion))
+                {
+                    changed |= RemoveLegacyPackage(project);
+                }
+
+                foreach (var (name, version) in GetPackagesToAdd(dotNetVersion))
+                {
+                    if (!project.HasPackage(name))
+                    {
+                        project.AddNugetPackage(name, version);
+                        changed = true;
+                    }
+                }
+            }
+            return changed;
         }
 
         static int GetMajorVersion(string version)

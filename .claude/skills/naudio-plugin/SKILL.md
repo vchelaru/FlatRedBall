@@ -23,7 +23,8 @@ description: Glue NAudio plugin — embedded NAudio_Song/LoopStream and the NAud
   `NAudio.Alsa`, `NLayer.NAudioSupport`. Plays on Windows, macOS and Linux.
 - **Older: NAudio 2.1** meta-package `NAudio`, Windows only.
 
-The plugin reads `VisualStudioProject.DotNetVersion`; the embedded file branches on the compiler's own
+The plugin reads each project's own `VisualStudioProject.DotNetVersion` (main and synced projects can
+differ), and gives `KniWebProject`s nothing because `NAudio_Song` is `#if !WEB`. The embedded file branches on the compiler's own
 `NET9_0_OR_GREATER`, so packages and code can't disagree. No gluj version is involved. A game opts in by
 retargeting to net9.0 and reopening Glue, which removes the NAudio 2 meta-package (it pulls NAudio.Core 2
 types in beside Core 3) and adds the 3.x set.
@@ -46,5 +47,6 @@ NAudio 3 per OS in `NAudio_Song`:
   can't use it. Volume therefore comes from a `VolumeSampleProvider` instead of `reader.Volume`.
 - `AlsaOut` has no `IWavePosition`; `Position` falls back to the reader's time there.
 - Seek in the reader's own format: the device plays float while the Windows reader decodes 16-bit PCM.
-- `AddNugetIfNotAdded` never upgrades an existing reference. Package moves need an explicit remove.
+- Don't switch back to `ProjectCommands.AddNugetIfNotAdded`: it copies the main project's packages to
+  every synced project, and it never upgrades an existing reference.
 - macOS and Linux playback can only be checked on those machines; the Windows build compiles every branch.

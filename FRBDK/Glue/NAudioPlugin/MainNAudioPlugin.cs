@@ -82,22 +82,14 @@ namespace NAudioPlugin
 
                 codeItemAdder.PerformAddAndSaveTask(thisAssembly);
 
-                var dotNetVersion = _glueState.CurrentMainProject?.DotNetVersion;
-
-                if (NAudioPackageManager.UsesNAudio3(dotNetVersion))
+                // Not AddNugetIfNotAdded: that gives every synced project the main project's packages, but
+                // the NAudio version depends on each project's own framework.
+                var hasNugetsInCsproj = _glueState.CurrentGlueProject?.FileVersion >= (int)GlueProjectSave.GluxVersions.NugetPackageInCsproj;
+                if (hasNugetsInCsproj && _glueState.CurrentMainProject != null)
                 {
-                    // AddNugetIfNotAdded also adds to synced projects, so clean those up too.
                     var projects = new List<VisualStudioProject> { _glueState.CurrentMainProject };
                     projects.AddRange(_glueState.SyncedProjects.OfType<VisualStudioProject>());
-                    foreach (var project in projects)
-                    {
-                        NAudioPackageManager.RemoveLegacyPackage(project);
-                    }
-                }
-
-                foreach (var (name, version) in NAudioPackageManager.GetPackagesToAdd(dotNetVersion))
-                {
-                    GlueCommands.Self.ProjectCommands.AddNugetIfNotAdded(name, version);
+                    NAudioPackageManager.AddPackages(projects);
                 }
 
                 GlueCommands.Self.ProjectCommands.SaveProjects();

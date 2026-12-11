@@ -1,6 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
+using FlatRedBall.Glue.VSHelpers.Projects;
 using GlueUnitTests.TestSupport;
 using Microsoft.CodeAnalysis.CSharp;
 using NAudioPlugin.Managers;
@@ -113,6 +114,49 @@ public class NAudioSongTests
         finally
         {
             try { Directory.Delete(directory, recursive: true); } catch { }
+        }
+    }
+
+    // Each project gets the packages for its own framework: a net9 game can sync a net8 project, and a web
+    // project compiles NAudio_Song out entirely (#if !WEB), so it needs no NAudio package.
+    [Fact]
+    public void AddPackages_SyncedProjects_FollowTheirOwnFramework()
+    {
+        var directories = new System.Collections.Generic.List<string>();
+        VisualStudioProject Create(string dotNetVersion, bool isWeb)
+        {
+            var project = TestVisualStudioProjectFactory.CreateInNewTempDirectory(out var directory,
+                extraPropertyGroupXml: $"<TargetFrameworkVersion>v{dotNetVersion}</TargetFrameworkVersion>");
+            directories.Add(directory);
+            return isWeb ? new KniWebProject(project.Project) : project;
+        }
+
+        try
+        {
+            var main = Create("9.0", isWeb: false);
+            var desktopNet8 = Create("8.0", isWeb: false);
+            var web = Create("9.0", isWeb: true);
+            main.AddNugetPackage("NAudio", "2.1.0");
+            desktopNet8.AddNugetPackage("NAudio", "2.1.0");
+
+            NAudioPackageManager.AddPackages(new[] { main, desktopNet8, web });
+
+            main.HasPackage("NAudio").ShouldBeFalse();
+            main.HasPackage("NAudio.Core").ShouldBeTrue();
+            main.HasPackage("NLayer.NAudioSupport").ShouldBeTrue();
+
+            desktopNet8.HasPackage("NAudio").ShouldBeTrue();
+            desktopNet8.HasPackage("NAudio.Core").ShouldBeFalse();
+
+            web.HasPackage("NAudio").ShouldBeFalse();
+            web.HasPackage("NAudio.Core").ShouldBeFalse();
+        }
+        finally
+        {
+            foreach (var directory in directories)
+            {
+                try { Directory.Delete(directory, recursive: true); } catch { }
+            }
         }
     }
 }
