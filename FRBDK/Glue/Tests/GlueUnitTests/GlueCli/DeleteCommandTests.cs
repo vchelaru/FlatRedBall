@@ -200,11 +200,11 @@ public class DeleteCommandTests
         Run("add-file", project.Root, "--global", "--file", png).exitCode.ShouldBe(GlueCliRunner.ExitSuccess);
         var (addExit, addOutput) = Run("add-file", project.Root, "--element", "GameScreen", "--file", png);
         addExit.ShouldBe(GlueCliRunner.ExitSuccess, addOutput);
-        // Sets both references, since they are the same file. Exits 1 on a machine whose installed MGCB is newer than the sample's MonoGame, which the edit itself does not care about.
-        var (_, pipelineOutput) = Run("set-file-property", project.Root, "--global", "--file", "GlobalContent/Shared.png",
-            "--property", "UseContentPipeline", "--value", "true", "--json");
-        Parse(pipelineOutput).EditFailures.ShouldBeEmpty(pipelineOutput);
-        File.ReadAllText(Csproj(project)).ShouldContain("Shared.xnb", Case.Sensitive);
+        // The built XNB's entry, written by hand: building it needs MGCB, which CI does not have. Removing it does not.
+        File.WriteAllText(Csproj(project), File.ReadAllText(Csproj(project)).Replace("</Project>",
+            "  <ItemGroup>\r\n    <None Include=\"..\\BuiltXnbs\\DesktopGL\\Content\\GlobalContent\\Shared.xnb\">\r\n" +
+            "      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>\r\n" +
+            "      <Link>Content\\GlobalContent\\Shared.xnb</Link>\r\n    </None>\r\n  </ItemGroup>\r\n</Project>"));
 
         var (exitCode, output) = Run("delete", project.Root, "--element", "GameScreen", "--file", "GlobalContent/Shared.png", "--json");
 
