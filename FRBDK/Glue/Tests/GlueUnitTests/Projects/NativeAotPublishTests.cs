@@ -15,7 +15,8 @@ namespace GlueUnitTests.Projects;
 /// in a user's game. Part of #2363.
 ///
 /// Tagged "LiveGame" rather than "BuildSmoke" because it launches a real MonoGame DesktopGL window, which
-/// pr-tests.yml only provides (a software OpenGL runtime) to that category. Locally:
+/// needs the software OpenGL runtime the live-game CI setup provides. Also tagged "Nightly": the publish
+/// takes minutes, so it runs in nightly.yml and pr-tests.yml's live-game job excludes it. Locally:
 /// `dotnet test ... --filter "FullyQualifiedName~NativeAotPublishTests"`. Needs the Native AOT toolchain
 /// (Visual Studio's C++ workload) and the ILCompiler NuGet package.
 ///
@@ -23,6 +24,7 @@ namespace GlueUnitTests.Projects;
 /// content load), not silent behavior differences such as the entity factories once returning null.
 /// </summary>
 [Trait("Category", "LiveGame")]
+[Trait("Category", "Nightly")]
 public class NativeAotPublishTests
 {
     static readonly TimeSpan PublishTimeout = TimeSpan.FromMinutes(10);
