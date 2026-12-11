@@ -423,22 +423,9 @@ namespace FlatRedBall.Glue.Parsing
                     !item.LoadedOnlyWhenReferenced && 
                     item.LoadedAtRuntime).ToList();
 
-                funcBlock.Line($"loadInfo.TotalItemCount = {filesToLoad.Count};");
-                // Waiting a frame after every file costs a whole frame per file, which adds seconds
-                // when there are hundreds of small files. Load back to back and only give a frame back
-                // (so the loading screen can draw) once a frame's worth of time has passed.
-                funcBlock.Line("var timeSinceLastFrame = System.Diagnostics.Stopwatch.StartNew();");
-
-
-                foreach (ReferencedFileSave rfs in filesToLoad)
-                {
-                    funcBlock.Line("Load" + rfs.Name.Replace("/", "_").Replace(".", "_").Replace("-", "_") + "();");
-                    funcBlock.Line("loadInfo.LoadedItemCount++;");
-                    funcBlock.Line("actionBetweenEachLoad?.Invoke(loadInfo);");
-                    funcBlock.If("timeSinceLastFrame.ElapsedMilliseconds >= AsyncLoadMillisecondsPerFrame")
-                        .Line("await global::FlatRedBall.TimeManager.DelayFrames(1);")
-                        .Line("timeSinceLastFrame.Restart();");
-                }
+                GenerateInitializeAsyncLoads(funcBlock, filesToLoad
+                    .Select(rfs => "Load" + rfs.Name.Replace("/", "_").Replace(".", "_").Replace("-", "_"))
+                    .ToList());
 
                 classLevelBlock.Line("#endif");
                 //stringBuilder.AppendLine("\t\t\tstring ContentManagerName = \"Global\";");
@@ -446,6 +433,28 @@ namespace FlatRedBall.Glue.Parsing
             }
 
             return loadAsync;
+        }
+
+        /// <summary>
+        /// Writes the InitializeAsync calls for each file. Waiting a frame after every file costs a whole
+        /// frame per file, which adds seconds when there are hundreds of small files, so files load back to
+        /// back and a frame is given back (so a loading screen can draw) only once AsyncLoadMillisecondsPerFrame
+        /// has passed.
+        /// </summary>
+        internal static void GenerateInitializeAsyncLoads(ICodeBlock funcBlock, IList<string> loadMethodNames)
+        {
+            funcBlock.Line($"loadInfo.TotalItemCount = {loadMethodNames.Count};");
+            funcBlock.Line("var timeSinceLastFrame = System.Diagnostics.Stopwatch.StartNew();");
+
+            foreach (var loadMethodName in loadMethodNames)
+            {
+                funcBlock.Line(loadMethodName + "();");
+                funcBlock.Line("loadInfo.LoadedItemCount++;");
+                funcBlock.Line("actionBetweenEachLoad?.Invoke(loadInfo);");
+                funcBlock.If("timeSinceLastFrame.ElapsedMilliseconds >= AsyncLoadMillisecondsPerFrame")
+                    .Line("await global::FlatRedBall.TimeManager.DelayFrames(1);")
+                    .Line("timeSinceLastFrame.Restart();");
+            }
         }
 
         private static void GenerateInitializeAsync(ICodeBlock currentBlock)
