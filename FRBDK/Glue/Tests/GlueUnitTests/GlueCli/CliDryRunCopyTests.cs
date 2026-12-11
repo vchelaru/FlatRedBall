@@ -54,6 +54,37 @@ public class CliDryRunCopyTests : IDisposable
     }
 
     [Fact]
+    public void Copy_ShouldIncludeSyncedProjects_AtTheSamePlaceRelativeToTheGame()
+    {
+        var web = Path.Combine(temp.Root, "Repo", "Web", "Web");
+        Directory.CreateDirectory(web);
+        File.WriteAllText(Path.Combine(web, "Web.csproj"),
+            "<Project>\r\n  <ItemGroup>\r\n    <ProjectReference Include=\"..\\..\\Engine\\Engine.csproj\" />\r\n  </ItemGroup>\r\n</Project>\r\n");
+        File.WriteAllText(Path.Combine(game, "Game.gluj"), "{\n  \"SyncedProjects\": [ \"../Web/Web/Web.csproj\" ]\n}\n");
+
+        using var copy = MakeCopy();
+
+        var copiedWeb = Path.Combine(copy.Root, "..", "Web", "Web", "Web.csproj");
+        File.ReadAllText(copiedWeb).ShouldContain($"Include=\"{Path.Combine(temp.Root, "Repo", "Engine", "Engine.csproj")}\"");
+        copy.ComputeChanges().ShouldBeEmpty();
+        File.AppendAllText(copiedWeb, "<!-- edited -->");
+        copy.ComputeChanges().Select(change => change.Path).ShouldBe(new[] { "../Web/Web/Web.csproj" });
+    }
+
+    [Fact]
+    public void Copy_ShouldIncludeBuiltXnbs_SoTheContentPipelineDoesNotRebuildEverything()
+    {
+        var xnb = Path.Combine(temp.Root, "Repo", "BuiltXnbs", "DesktopGL", "Content", "art.xnb");
+        Directory.CreateDirectory(Path.GetDirectoryName(xnb)!);
+        File.WriteAllBytes(xnb, new byte[] { 4, 5, 6 });
+
+        using var copy = MakeCopy();
+
+        File.ReadAllBytes(Path.Combine(copy.Root, "..", "BuiltXnbs", "DesktopGL", "Content", "art.xnb")).ShouldBe(new byte[] { 4, 5, 6 });
+        copy.ComputeChanges().ShouldBeEmpty();
+    }
+
+    [Fact]
     public void ComputeChanges_ShouldListModifiedAddedAndDeletedFiles_WithJsonDiffs()
     {
         using var copy = MakeCopy();

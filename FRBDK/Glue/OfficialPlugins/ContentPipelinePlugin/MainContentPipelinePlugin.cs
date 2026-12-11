@@ -197,6 +197,13 @@ namespace OfficialPlugins.MonoGameContent
 
         private void HandleFileRemoved(GlueElement container, ReferencedFileSave file)
         {
+            // Another screen, entity or Global Content can still reference the same file, and its built XNB
+            // and project entries belong to that reference too.
+            if (ObjectFinder.Self.GetMatchingReferencedFiles(file).Count > 0)
+            {
+                return;
+            }
+
             // Delete the file just in case a new file with the same name is added later. If so, we don't
             // want old XNBs to sit around and cause the incremental built to not build the newly-added file.
             BuildLogic.TryRemoveXnbReferences(GlueState.CurrentMainProject, file, save: false);

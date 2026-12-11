@@ -1,7 +1,8 @@
-using System.IO;
+﻿using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace GlueCli;
@@ -129,7 +130,15 @@ public sealed class CliDryRunCopy : IDisposable
             CopySolutionFiles(originalParent == null ? null : Path.GetDirectoryName(originalParent), container);
             foreach (var csproj in Directory.GetFiles(Root, "*.csproj", SearchOption.AllDirectories))
             {
-                MakeOutsidePathsAbsolute(csproj, Path.Combine(originalRoot, Path.GetRelativePath(Root, csproj)));
+                MakeOutsidePathsAbsolute(csproj, Path.Combine(originalRoot, Path.GetRelativePath(Root, csproj)), originalRoot);
+            }
+            CopySyncedProjects();
+            // The content pipeline builds into <game folder>/../BuiltXnbs (BuildLogic); without it, loading rebuilds
+            // every built file and the dry run reports them all as added.
+            var builtXnbs = originalParent == null ? null : Path.Combine(originalParent, "BuiltXnbs");
+            if (builtXnbs != null && Directory.Exists(builtXnbs))
+            {
+                CopyDirectory(builtXnbs, Path.Combine(Path.GetDirectoryName(Root)!, "BuiltXnbs"));
             }
             foreach (var file in linkedFiles)
             {
@@ -165,6 +174,38 @@ public sealed class CliDryRunCopy : IDisposable
             if (!IsSkippedFolder(Path.GetFileName(directory)))
             {
                 CopyDirectory(directory, Path.Combine(destination, Path.GetFileName(directory)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Glue drops a synced project it cannot find, so each one the .gluj lists outside the game's folder is copied
+    /// to the same place relative to the game's copy. One that sits above the mirrored grandparent is left out.
+    /// </summary>
+    void CopySyncedProjects()
+    {
+        foreach (var gluj in Directory.GetFiles(originalRoot, "*.gluj"))
+        {
+            using var json = JsonDocument.Parse(File.ReadAllText(gluj));
+            if (!json.RootElement.TryGetProperty("SyncedProjects", out var synced) || synced.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+            foreach (var relative in synced.EnumerateArray().Select(item => item.GetString()).OfType<string>())
+            {
+                var original = Path.GetFullPath(Path.Combine(originalRoot, relative.Replace('\\', Path.DirectorySeparatorChar)));
+                var copied = Path.GetFullPath(Path.Combine(Root, relative.Replace('\\', Path.DirectorySeparatorChar)));
+                var originalFolder = Path.GetDirectoryName(original)!;
+                if (!File.Exists(original) || IsUnder(original, originalRoot) || !IsUnder(copied, container) || File.Exists(copied))
+                {
+                    continue;
+                }
+                CopyDirectory(originalFolder, Path.GetDirectoryName(copied)!);
+                foreach (var csproj in Directory.GetFiles(Path.GetDirectoryName(copied)!, "*.csproj", SearchOption.AllDirectories))
+                {
+                    MakeOutsidePathsAbsolute(csproj,
+                        Path.Combine(originalFolder, Path.GetRelativePath(Path.GetDirectoryName(copied)!, csproj)), originalFolder);
+                }
             }
         }
     }
@@ -211,12 +252,12 @@ public sealed class CliDryRunCopy : IDisposable
         RegexOptions.IgnoreCase);
 
     /// <summary>
-    /// A ProjectReference or Import that climbs out of the project folder would point at nothing from the copy,
+    /// A ProjectReference or Import that climbs out of the copied folder would point at nothing from the copy,
     /// and a missing Import fails the load. Those become absolute paths to where they point from the original.
     /// Only the attribute values change, and the comparison baseline is taken after this, so it never shows up
     /// as a change.
     /// </summary>
-    void MakeOutsidePathsAbsolute(string copiedCsproj, string originalCsproj)
+    void MakeOutsidePathsAbsolute(string copiedCsproj, string originalCsproj, string copiedFolderOriginal)
     {
         var bytes = File.ReadAllBytes(copiedCsproj);
         var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
@@ -232,7 +273,7 @@ public sealed class CliDryRunCopy : IDisposable
                 return match.Value;
             }
             var absolute = Path.GetFullPath(Path.Combine(originalDirectory, value.Replace('\\', Path.DirectorySeparatorChar)));
-            if (IsUnder(absolute, originalRoot))
+            if (IsUnder(absolute, copiedFolderOriginal))
             {
                 return match.Value;
             }
