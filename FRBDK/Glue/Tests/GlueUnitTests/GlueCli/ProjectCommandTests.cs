@@ -33,12 +33,20 @@ public class ProjectCommandTests
         addExit.ShouldBe(GlueCliRunner.ExitSuccess, addOutput);
         File.ReadAllText(syncedCsproj).ShouldContain("Background.png", Case.Sensitive);
 
-        // In one test with the rest: the editor's Project Exclusion tab, created on the first file selection with a
-        // synced project, belongs to that test's thread.
+        // Every synced-project case is in this one test: the editor's Project Exclusion tab, created on the first
+        // file selection with a synced project, belongs to that test's thread.
         var (unknownExit, unknownOutput) = Run("set-file-exclusion", project.Root, "--element", "GameScreen", "--file", "Background",
             "--synced-project", "Web", "--excluded", "true", "--json");
         unknownExit.ShouldBe(GlueCliRunner.ExitErrors, unknownOutput);
         Parse(unknownOutput).EditFailures.ShouldHaveSingleItem().ShouldContain("Synced projects: BeefballWeb", Case.Sensitive);
+
+        // A dry run copies the synced project, which sits outside the game's folder, along with the game.
+        var syncedBefore = File.ReadAllText(syncedCsproj);
+        var (dryExit, dryOutput) = Run("set-file-exclusion", project.Root, "--element", "GameScreen", "--file", "Background",
+            "--synced-project", "BeefballWeb", "--excluded", "true", "--dry-run");
+        dryExit.ShouldBe(GlueCliRunner.ExitSuccess, dryOutput);
+        dryOutput.ShouldContain("../BeefballWeb/BeefballWeb.csproj", Case.Sensitive, dryOutput);
+        File.ReadAllText(syncedCsproj).ShouldBe(syncedBefore);
 
         var (exitCode, output) = Run("set-file-exclusion", project.Root, "--element", "GameScreen", "--file", "Background",
             "--synced-project", "BeefballWeb", "--excluded", "true", "--json");
