@@ -1,0 +1,42 @@
+name: Publish templates
+description: Copies engine DLLs into the templates, zips them, and replaces the assets of the "templates" release.
+
+# A composite action rather than a reusable workflow: it runs inside the caller's job, so Engine.yml's
+# changeengineversion stamping of the template PackageReference versions is still in the checkout.
+# Expects FlatRedBall checked out to FlatRedBall/, BuildServerUploaderConsole built, every engine
+# with TemplateUsesLibrariesFolder (FNA) built, and the job to have contents: write.
+runs:
+  using: composite
+  steps:
+  - name: Copy dlls to templates
+    shell: pwsh
+    run: .\FlatRedBall\FRBDK\BuildServerUploader\BuildServerUploaderConsole\bin\x86\Debug\BuildServerUploaderConsole.exe copytotemplates
+
+  - name: Zip templates
+    shell: pwsh
+    run: .\FlatRedBall\FRBDK\BuildServerUploader\BuildServerUploaderConsole\bin\x86\Debug\BuildServerUploaderConsole.exe ziptemplates
+
+  # The New Project wizard downloads these from
+  # https://github.com/vchelaru/FlatRedBall/releases/download/templates/<Template>.zip (EmptyTemplates.cs).
+  # Assets are replaced in place rather than the release recreated, so the URLs never 404 mid-run.
+  - name: Publish templates release
+    shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    run: |
+      $zipDirectory = Get-ChildItem -Path FlatRedBall -Recurse -Directory -Filter ZippedTemplates | Select-Object -First 1
+      if ($null -eq $zipDirectory) {
+        Write-Host "::error::ziptemplates produced no ZippedTemplates folder"
+        exit 1
+      }
+      $zips = @(Get-ChildItem -Path "$($zipDirectory.FullName)\*.zip")
+      if ($zips.Count -eq 0) {
+        Write-Host "::error::ziptemplates produced no zips"
+        exit 1
+      }
+
+      gh release view templates --repo "${{ github.repository }}" *> $null
+      if ($LASTEXITCODE -ne 0) {
+        gh release create templates --repo "${{ github.repository }}" --title "Project templates" --notes "Template zips the FlatRedBall Editor's New Project wizard downloads. Replaced on every non-beta engine release." --latest=false
+      }
+      gh release upload templates $zips.FullName --repo "${{ github.repository }}" --clobber

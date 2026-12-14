@@ -1,0 +1,54 @@
+name: Publish Templates
+
+# Refreshes the "templates" release without an engine release: no version bump, no NuGet push.
+# The zipped templates reference the engine package versions checked in to Templates/.
+# A non-beta Engine.yml run publishes through the same action.
+on:
+  workflow_dispatch:
+
+jobs:
+  publish:
+    permissions:
+      contents: write
+
+    runs-on: windows-latest
+    steps:
+    - name: Checkout FRB
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 1
+        path: 'FlatRedBall'
+        submodules: recursive
+
+    - name: Checkout Gum
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ github.repository_owner }}/Gum
+        fetch-depth: 1
+        path: 'Gum'
+
+    - name: Install .NET Core
+      uses: actions/setup-dotnet@v3
+      with:
+        dotnet-version: 6.0.x
+
+    - name: Install .NET Core
+      uses: actions/setup-dotnet@v3
+      with:
+        dotnet-version: 8.0.x
+
+    - name: Setup MSBuild.exe
+      uses: microsoft/setup-msbuild@v1.0.2
+
+    - name: Build BuildServerUploader
+      run: dotnet build -c Debug 'FlatRedBall\FRBDK\BuildServerUploader\BuildServerUploader.sln'
+
+    # copytotemplates copies these into the FNA template's Libraries folder; the other templates
+    # take the engine from NuGet.
+    - name: Build FlatRedBall FNA Debug
+      run: dotnet build -c Debug 'FlatRedBall\Engines\Forms\FlatRedBall.Forms\FlatRedBall.Forms.FNA.sln'
+    - name: Build FlatRedBall FNA Release
+      run: dotnet build -c Release 'FlatRedBall\Engines\Forms\FlatRedBall.Forms\FlatRedBall.Forms.FNA.sln'
+
+    - name: Publish templates
+      uses: ./FlatRedBall/.github/actions/publish-templates
