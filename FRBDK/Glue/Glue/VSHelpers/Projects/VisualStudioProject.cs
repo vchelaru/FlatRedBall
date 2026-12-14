@@ -36,6 +36,10 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
         List<string> mExtensionsToIgnore = new List<string>();
 
+        // The .csproj text as Glue last read or wrote it. When the file on disk no longer matches, something outside
+        // Glue edited it, and Save merges that edit in instead of writing over it.
+        string lastSyncedText;
+
         public int? FlatRedBallSyntaxVersion { get; set; } 
 
         #endregion
@@ -150,6 +154,7 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
         protected VisualStudioProject(Project project)
         {
             mProject = project;
+            lastSyncedText = TryReadAllText(project.FullPath);
 
             CodeProject = this;
 
@@ -747,12 +752,38 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
         public override void Load(string fileName)
         {
+            bool wasChanged = BuildItemDictionaries(resolveDuplicates: true);
+
+            FindRootNamespace();
+
+
+            ExecutableName = mProject.GetProperty("AssemblyName")?.EvaluatedValue ??
+                FileManager.RemoveExtension(FileManager.RemovePath(fileName));
+
+
+            if (wasChanged && IsMaintainedByGlue)
+            {
+                mProject.Save(mProject.ProjectFileLocation.File);
+                lastSyncedText = TryReadAllText(mProject.FullPath);
+            }
+
+            LoadContentProject();
+
+            FindSyntaxVersion();
+        }
+
+        /// <summary>
+        /// Rebuilds the item lookups from the evaluated project. With <paramref name="resolveDuplicates"/>, a duplicate
+        /// entry asks the user how to resolve it; without, the first entry found wins.
+        /// </summary>
+        /// <returns>Whether resolving duplicates changed the project.</returns>
+        bool BuildItemDictionaries(bool resolveDuplicates)
+        {
             mBuildItemDictionaries.Clear();
             LinkedDictionary.Clear();
 
             bool wasChanged = false;
 
-            #region Build the mBuildItemDictionary to make accessing items faster
             for (int i = mProject.AllEvaluatedItems.Count - 1; i > -1; i--)
             {
                 ProjectItem buildItem = mProject.AllEvaluatedItems.ElementAt(i);
@@ -774,7 +805,7 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
                     // do the two have the same 
                     var areSameItemType = buildItem.ItemType == mBuildItemDictionaries[evaluatedInclude].ItemType;
 
-                    if(areSameItemType)
+                    if(areSameItemType && resolveDuplicates)
                     {
                         ResolveDuplicateProjectEntry(buildItem);
                         wasChanged = true;
@@ -795,23 +826,8 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
                 }
             }
-            #endregion
 
-            FindRootNamespace();
-
-
-            ExecutableName = mProject.GetProperty("AssemblyName")?.EvaluatedValue ??
-                FileManager.RemoveExtension(FileManager.RemovePath(fileName));
-
-
-            if (wasChanged && IsMaintainedByGlue)
-            {
-                mProject.Save(mProject.ProjectFileLocation.File);
-            }
-
-            LoadContentProject();
-
-            FindSyntaxVersion();
+            return wasChanged;
         }
 
         protected virtual void FindSyntaxVersion()
@@ -1098,18 +1114,126 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
             //using (var stringWriter = new UnicodeStringWriter())
             using (var stringWriter = new Utf8StringWriter())
             {
-                mProject.ReevaluateIfNecessary();
-
-                mProject.Save(stringWriter);
-
-                string newText = stringWriter.ToString();
                 var oldText = System.IO.File.ReadAllText(fileName);
+                string newText;
+
+                lock (this)
+                {
+                    if (lastSyncedText != null && oldText != lastSyncedText)
+                    {
+                        MergeEditsMadeOnDisk(lastSyncedText, oldText);
+                    }
+
+                    mProject.ReevaluateIfNecessary();
+
+                    mProject.Save(stringWriter);
+
+                    newText = stringWriter.ToString();
+                    lastSyncedText = newText;
+                }
 
                 if (oldText != newText)
                 {
                     RaiseSaving(FullFileName.FullPath);
 
                     System.IO.File.WriteAllText(FullFileName.FullPath, newText, stringWriter.Encoding);
+                }
+            }
+        }
+
+        static string TryReadAllText(string fileName) =>
+            !string.IsNullOrEmpty(fileName) && System.IO.File.Exists(fileName) ? System.IO.File.ReadAllText(fileName) : null;
+
+        /// <summary>
+        /// Takes the .csproj as it now is on disk and replays onto it the item changes Glue made in memory since
+        /// <paramref name="baseText"/> (the text Glue last read or wrote): items Glue added, items Glue removed, and
+        /// items whose metadata Glue changed. Everything else on disk is kept as is. Glue changes .csproj files only
+        /// through items, so this loses none of its changes; where both sides changed the same item, Glue's version wins.
+        /// </summary>
+        void MergeEditsMadeOnDisk(string baseText, string diskText)
+        {
+            var baseItems = ReadItemsByKey(baseText);
+            // Copied out because the reload below replaces the elements Glue's project holds.
+            var glueItems = mProject.Xml.Items.Select(ItemSnapshot.From).ToLookup(item => item.Key, StringComparer.OrdinalIgnoreCase);
+
+            var addedByGlue = glueItems.Where(group => !baseItems.Contains(group.Key)).Select(group => group.First()).ToList();
+            var removedByGlue = baseItems.Where(group => !glueItems.Contains(group.Key)).Select(group => group.Key).ToList();
+            var changedByGlue = glueItems
+                .Where(group => baseItems.Contains(group.Key) &&
+                    !group.First().Metadata.SequenceEqual(baseItems[group.Key].First().Metadata))
+                .Select(group => group.First())
+                .ToList();
+
+            mProject.Xml.ReloadFrom(System.Xml.XmlReader.Create(new StringReader(diskText)), throwIfUnsavedChanges: false);
+
+            var diskItems = mProject.Xml.Items.ToLookup(item => ItemSnapshot.From(item).Key, StringComparer.OrdinalIgnoreCase);
+
+            foreach (var key in removedByGlue)
+            {
+                foreach (var element in diskItems[key])
+                {
+                    element.Parent.RemoveChild(element);
+                }
+            }
+
+            foreach (var glueItem in changedByGlue)
+            {
+                foreach (var element in diskItems[glueItem.Key])
+                {
+                    foreach (var metadata in element.Metadata.ToList())
+                    {
+                        element.RemoveChild(metadata);
+                    }
+                    glueItem.CopyMetadataTo(element);
+                }
+            }
+
+            foreach (var glueItem in addedByGlue)
+            {
+                if (!diskItems.Contains(glueItem.Key))
+                {
+                    var group = mProject.Xml.ItemGroups.FirstOrDefault(itemGroup => itemGroup.Condition == glueItem.GroupCondition)
+                        ?? AddItemGroup(glueItem.GroupCondition);
+                    var element = group.AddItem(glueItem.ItemType, glueItem.Include);
+                    element.Condition = glueItem.Condition;
+                    glueItem.CopyMetadataTo(element);
+                }
+            }
+
+            mProject.ReevaluateIfNecessary();
+            BuildItemDictionaries(resolveDuplicates: false);
+        }
+
+        Microsoft.Build.Construction.ProjectItemGroupElement AddItemGroup(string condition)
+        {
+            var group = mProject.Xml.AddItemGroup();
+            group.Condition = condition;
+            return group;
+        }
+
+        static ILookup<string, ItemSnapshot> ReadItemsByKey(string projectText)
+        {
+            using var collection = new ProjectCollection();
+            var root = Microsoft.Build.Construction.ProjectRootElement.Create(
+                System.Xml.XmlReader.Create(new StringReader(projectText)), collection);
+            return root.Items.Select(ItemSnapshot.From).ToLookup(item => item.Key, StringComparer.OrdinalIgnoreCase);
+        }
+
+        record MetadataSnapshot(string Name, string Value, string Condition, bool ExpressedAsAttribute);
+
+        record ItemSnapshot(string ItemType, string Include, string Condition, string GroupCondition, IReadOnlyList<MetadataSnapshot> Metadata)
+        {
+            public string Key => $"{ItemType}|{Include}|{Condition}|{GroupCondition}";
+
+            public static ItemSnapshot From(Microsoft.Build.Construction.ProjectItemElement item) => new(
+                item.ItemType, item.Include, item.Condition, item.Parent?.Condition ?? "",
+                item.Metadata.Select(metadata => new MetadataSnapshot(metadata.Name, metadata.Value, metadata.Condition, metadata.ExpressedAsAttribute)).ToList());
+
+            public void CopyMetadataTo(Microsoft.Build.Construction.ProjectItemElement element)
+            {
+                foreach (var metadata in Metadata)
+                {
+                    element.AddMetadata(metadata.Name, metadata.Value, metadata.ExpressedAsAttribute).Condition = metadata.Condition;
                 }
             }
         }
