@@ -96,7 +96,7 @@ The split this forces: `pr-tests.yml` gates what a clean checkout can build (Glu
 
 ## Hosted templates (landmine)
 
-`Engine.yml` no longer zips or uploads the project templates, so the zips the New Project wizard downloads (`FRBDK/Glue/NpcWpfLib/Data/EmptyTemplates.cs`) stay at the last upload while the engine packages move on. `copytotemplates` and `zipanduploadtemplates` still exist in `Program.cs`, but no workflow calls them.
+A non-beta `Engine.yml` run zips the project templates (`copytotemplates`, then `ziptemplates`) and replaces the assets of the `templates` GitHub release, which the New Project wizard downloads from (`FRBDK/Glue/NpcWpfLib/Data/EmptyTemplates.cs`). A beta run leaves that release alone, so the wizard keeps the last non-beta templates. Glue builds older than this change still download from files.flatredball.com, frozen at its last upload.
 
 ## Gum dependency (landmine)
 

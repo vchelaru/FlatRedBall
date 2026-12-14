@@ -13,7 +13,8 @@ namespace BuildServerUploaderConsole;
 public static class CommandLineCommands
 {
     public const string Upload = "upload";
-    public const string ZipAndUploadTemplates = "zipanduploadtemplates";
+    // Writes the template zips to ReleaseFiles/ZippedTemplates; Engine.yml publishes them as a GitHub release.
+    public const string ZipTemplates = "ziptemplates";
     public const string CopyDllsToTemplates = "copytotemplates";
     public const string ZipAndUploadFrbdk = "zipanduploadfrbdk";
     public const string ChangeEngineVersion = "changeengineversion";
@@ -50,8 +51,8 @@ public class Program
                 case CommandLineCommands.Upload:
                     CreateUploadProcessSteps();
                     break;
-                case CommandLineCommands.ZipAndUploadTemplates:
-                    CreateZipAndUploadTemplates(args);
+                case CommandLineCommands.ZipTemplates:
+                    ProcessSteps.Add(new ZipTemplates(Results));
                     break;
                 case CommandLineCommands.ZipAndUploadFrbdk:
                     CreateZipAndUploadFrbdk(args);
@@ -104,20 +105,6 @@ public class Program
     private static void CreateChangeFrbdkVersion()
     {
         ProcessSteps.Add(new UpdateAssemblyVersions(Results, UpdateType.FRBDK, isBeta:false));
-    }
-
-    private static void CreateZipAndUploadTemplates(string[] args)
-    {
-
-        ProcessSteps.Add(new CopyBuiltEnginesToReleaseFolder(Results));
-
-        ProcessSteps.Add(new ZipTemplates(Results));
-
-        if (args.Length < 3)
-        {
-            throw new Exception("Expected 3 arguments: {operation} {username} {password}, but only got " + args.Length + " arguments");
-        }
-        ProcessSteps.Add(new UploadFilesToFrbServer(Results, UploadType.EngineAndTemplatesOnly, args[1], args[2]));
     }
 
     private static void CreateZipAndUploadFrbdk(string[] args)

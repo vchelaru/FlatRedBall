@@ -13,9 +13,10 @@ jobs:
   build:
 
     # id-token: write lets NuGet/login exchange a GitHub OIDC token for a short-lived nuget.org key.
-    # Declaring permissions drops every unlisted default, so contents: read keeps the checkouts working.
+    # contents: write lets the run publish the template zips to the "templates" release.
+    # Declaring permissions drops every unlisted default.
     permissions:
-      contents: read
+      contents: write
       id-token: write
 
     runs-on: windows-latest  # For a list of available runner types, refer to
@@ -239,6 +240,42 @@ jobs:
         foreach ($file in $toPush) {
           dotnet nuget push $file.FullName --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
         }
+
+    # Only the FNA template still keeps engine DLLs in a Libraries folder; DesktopGL and Web take
+    # everything from the packages pushed above. See EngineData.TemplateUsesLibrariesFolder.
+    - name: Copy dlls to templates
+      if: ${{ github.event.inputs.IsBeta == 'false' }}
+      run: .\FlatRedBall\FRBDK\BuildServerUploader\BuildServerUploaderConsole\bin\x86\Debug\BuildServerUploaderConsole.exe copytotemplates
+
+    - name: Zip templates
+      if: ${{ github.event.inputs.IsBeta == 'false' }}
+      run: .\FlatRedBall\FRBDK\BuildServerUploader\BuildServerUploaderConsole\bin\x86\Debug\BuildServerUploaderConsole.exe ziptemplates
+
+    # The New Project wizard downloads these from
+    # https://github.com/vchelaru/FlatRedBall/releases/download/templates/<Template>.zip (EmptyTemplates.cs).
+    # Assets are replaced in place rather than the release recreated, so the URLs never 404 mid-run.
+    - name: Publish templates release
+      if: ${{ github.event.inputs.IsBeta == 'false' }}
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        $zipDirectory = Get-ChildItem -Path FlatRedBall -Recurse -Directory -Filter ZippedTemplates | Select-Object -First 1
+        if ($null -eq $zipDirectory) {
+          Write-Host "::error::ziptemplates produced no ZippedTemplates folder"
+          exit 1
+        }
+        $zips = @(Get-ChildItem -Path "$($zipDirectory.FullName)\*.zip")
+        if ($zips.Count -eq 0) {
+          Write-Host "::error::ziptemplates produced no zips"
+          exit 1
+        }
+
+        gh release view templates --repo "${{ github.repository }}" *> $null
+        if ($LASTEXITCODE -ne 0) {
+          gh release create templates --repo "${{ github.repository }}" --title "Project templates" --notes "Template zips the FlatRedBall Editor's New Project wizard downloads. Replaced on every non-beta engine release." --latest=false
+        }
+        gh release upload templates $zips.FullName --repo "${{ github.repository }}" --clobber
 
     #     $FolderPath2 = 'FlatRedBall\Engines\Forms\FlatRedBall.Forms'
     #     if (Test-Path -Path $FolderPath2) {
