@@ -98,6 +98,8 @@ The split this forces: `pr-tests.yml` gates what a clean checkout can build (Glu
 
 A non-beta `Engine.yml` run zips the project templates (`copytotemplates`, then `ziptemplates`) and replaces the assets of the `templates` GitHub release, which the New Project wizard downloads from (`FRBDK/Glue/NpcWpfLib/Data/EmptyTemplates.cs`). A beta run leaves that release alone, so the wizard keeps the last non-beta templates. Glue builds older than this change still download from files.flatredball.com, frozen at its last upload.
 
+`Templates.yml` (manual) refreshes that release without an engine release, through the same `publish-templates` action. It zips the template NuGet versions checked in under `Templates/`, not the latest published engine, because only `Engine.yml` stamps new versions.
+
 ## Gum dependency (landmine)
 
 `glue.yml` bundles Gum into FRBDK by downloading whatever GitHub currently reports as Gum's **latest** release (`https://github.com/vchelaru/Gum/releases/latest/download/Gum-win-x64.zip`, a flat zip with `Gum.exe` at its root, extracted to `<FRBDK>/Gum/`) — Gum is released on GitHub only, not FTP. This means **running glue.yml before a needed Gum change has been released on GitHub silently bundles the previous Gum build**, with no error. If this release depends on new Gum functionality, publish Gum's release first (Gum repo's `Build and Release Gum Tool` workflow) and confirm it's visible at `gh release view --repo vchelaru/Gum` before running glue.yml here.
