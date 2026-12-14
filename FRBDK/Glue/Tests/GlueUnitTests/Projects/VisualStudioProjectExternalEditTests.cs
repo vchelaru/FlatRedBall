@@ -139,6 +139,25 @@ public class VisualStudioProjectExternalEditTests : IDisposable
     }
 
     [Fact]
+    public void Save_ShouldKeepAnEditMadeOnDisk_BetweenEvaluatingAndConstructingTheProject()
+    {
+        // Glue evaluates the .csproj early, on a background thread, and constructs the project from that evaluation
+        // later: an edit landing in between is on disk but not in memory.
+        project = TestVisualStudioProjectFactory.CreateInNewTempDirectory(out directory);
+        csproj = project.FullFileName.FullPath;
+        var evaluated = new Microsoft.Build.Evaluation.Project(csproj, null, null, new Microsoft.Build.Evaluation.ProjectCollection());
+        AddOnDisk("PulledFromGit.cs");
+        project = new ClassLibraryProject(evaluated);
+        project.Load(csproj);
+
+        project.AddCodeBuildItem(Path.Combine(directory, "AddedByGlue.cs"));
+        project.Save(csproj);
+
+        SavedText().ShouldContain("PulledFromGit.cs");
+        SavedText().ShouldContain("AddedByGlue.cs");
+    }
+
+    [Fact]
     public void Save_ShouldWriteGlueChanges_WhenNothingChangedOnDisk()
     {
         Create("<Compile Include=\"RemovedByGlue.cs\" />");
