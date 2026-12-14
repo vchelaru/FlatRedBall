@@ -63,20 +63,45 @@ public class NewProjectTemplateListTests
         }
     }
 
-    // Engine.yml publishes each template zip, named after its template folder, to a GitHub release. A URL
-    // pointing anywhere else downloads a zip no release refreshes.
+    // The publish-templates action uploads each template zip, named after its template folder, to a GitHub
+    // release. A URL pointing anywhere else downloads a zip no release refreshes.
     [Fact]
-    public void EveryTemplateUrl_ShouldPointAtTheReleaseEngineYmlPublishes()
+    public void EveryTemplateUrl_ShouldPointAtTheReleaseThePublishActionUploadsTo()
     {
-        var workflow = File.ReadAllText(Path.Combine(RepoPaths.FrbRoot, ".github", "workflows", "Engine.yml"));
-        var upload = Regex.Match(workflow, @"gh release upload (\S+)");
-        upload.Success.ShouldBeTrue("Could not find the template release upload in Engine.yml.");
+        var action = File.ReadAllText(Path.Combine(RepoPaths.FrbRoot, ".github", "actions", "publish-templates", "action.yml"));
+        var upload = Regex.Match(action, @"gh release upload (\S+)");
+        upload.Success.ShouldBeTrue("Could not find the template release upload in the publish-templates action.");
         var tag = upload.Groups[1].Value;
 
         foreach (var project in EmptyTemplates.Projects.Where(project => !string.IsNullOrEmpty(project.Url)))
         {
             project.Url.ShouldBe($"https://github.com/vchelaru/FlatRedBall/releases/download/{tag}/{project.Namespace}.zip");
         }
+    }
+
+    // Engine.yml and Templates.yml must publish the same way, or the hand-run refresh and a release
+    // upload differently named zips to different places.
+    [Theory]
+    [InlineData("Engine.yml")]
+    [InlineData("Templates.yml")]
+    public void TemplateWorkflows_ShouldPublishThroughThePublishAction(string workflowName)
+    {
+        var workflow = File.ReadAllText(Path.Combine(RepoPaths.FrbRoot, ".github", "workflows", workflowName));
+
+        workflow.ShouldContain("uses: ./FlatRedBall/.github/actions/publish-templates");
+        workflow.ShouldNotContain("gh release upload",
+            customMessage: $"{workflowName} uploads templates itself instead of through the publish-templates action.");
+    }
+
+    // copytotemplates fails on any missing engine file, so the hand-run workflow has to build every
+    // solution whose output a Libraries-folder template takes. Only FNA is in that shape.
+    [Fact]
+    public void TemplatesWorkflow_ShouldBuildTheFnaEngineInDebugAndRelease()
+    {
+        var workflow = File.ReadAllText(Path.Combine(RepoPaths.FrbRoot, ".github", "workflows", "Templates.yml"));
+
+        workflow.ShouldContain(@"dotnet build -c Debug 'FlatRedBall\Engines\Forms\FlatRedBall.Forms\FlatRedBall.Forms.FNA.sln'");
+        workflow.ShouldContain(@"dotnet build -c Release 'FlatRedBall\Engines\Forms\FlatRedBall.Forms\FlatRedBall.Forms.FNA.sln'");
     }
 
     // Namespace is the template folder name; it is also the token ProjectCreationHelper replaces with
