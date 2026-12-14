@@ -192,6 +192,33 @@ public class ReferencedFileSaveElementExtensionsTests
         Assert.Equal("Overridden", rfs.GetInstanceName());
     }
 
+    // Codegen runs elements on parallel threads, so another thread can read the cache while this one is still
+    // building the name: it must never see a partly built name such as the file's full path.
+    [Fact]
+    public void GetInstanceName_ShouldNotExposeAPartlyBuiltName_WhileComputing()
+    {
+        _finder.GlueProject = new GlueProjectSave();
+        var rfs = new ReferencedFileSave
+        {
+            Name = "Entities/Enemies/Enemy/TopDownValuesStatic.csv",
+            IncludeDirectoryRelativeToContainer = true
+        };
+        _finder.SetContainer(rfs, new EntitySave { Name = "Entities/Enemies/Enemy" });
+        string seenByAnotherThread = "not read";
+        _finder.WhileGettingContainer = file => seenByAnotherThread = file.CachedInstanceName;
+
+        try
+        {
+            Assert.Equal("TopDownValuesStatic", rfs.GetInstanceName());
+        }
+        finally
+        {
+            _finder.WhileGettingContainer = null;
+        }
+
+        Assert.Null(seenByAnotherThread);
+    }
+
     [Fact]
     public void GetInstanceName_RelativeToContainer_ContainerFound_MakesRelativeToContainerFolder()
     {

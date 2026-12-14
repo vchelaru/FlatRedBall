@@ -220,9 +220,15 @@ namespace FlatRedBall.Glue.SaveClasses
         /// <returns>The name as generated.</returns>
         public static string GetInstanceName(this ReferencedFileSave instance)
         {
-            if (instance.CachedInstanceName == null)
+            var cached = instance.CachedInstanceName;
+            if (cached != null)
             {
-                instance.CachedInstanceName =
+                return cached;
+            }
+
+            // Built in a local and cached once complete: codegen runs elements on parallel threads, and another
+            // thread reading the cache part-way through would use a partly built name such as the full file path.
+            string name =
                     FileManager.RemoveExtension(instance.Name)
                         .Replace(" ", "")
                         .Replace("-", "_")
@@ -238,48 +244,48 @@ namespace FlatRedBall.Glue.SaveClasses
                         .Replace("(", "")
                         .Replace(")", "");
 
-                if (instance.IncludeDirectoryRelativeToContainer)
+            if (instance.IncludeDirectoryRelativeToContainer)
+            {
+                IElement container = instance.GetContainer();
+
+                if (container != null)
                 {
-                    IElement container = instance.GetContainer();
+                    string directoryToMakeRelativeTo = container.Name;
 
-                    if (container != null)
+                    bool isRelativeTo = FileManager.IsRelativeTo(name, directoryToMakeRelativeTo);
+
+                    if (isRelativeTo)
                     {
-                        string directoryToMakeRelativeTo = container.Name;
-
-                        bool isRelativeTo = FileManager.IsRelativeTo(instance.CachedInstanceName, directoryToMakeRelativeTo);
-
-                        if (isRelativeTo)
-                        {
-                            instance.CachedInstanceName = FileManager.MakeRelative(instance.CachedInstanceName, directoryToMakeRelativeTo);
-                            instance.CachedInstanceName = instance.CachedInstanceName.Replace("/", "_");
-                        }
-                        else
-                        {
-                            instance.CachedInstanceName = FileManager.RemovePath(instance.CachedInstanceName);
-                        }
+                        name = FileManager.MakeRelative(name, directoryToMakeRelativeTo);
+                        name = name.Replace("/", "_");
                     }
                     else
                     {
-                        // Might be something like:  "GlobalContent/FolderInGlobalContent/SceneFileInFolder"
-                        if (instance.CachedInstanceName.StartsWith("GlobalContent/"))
-                        {
-                            instance.CachedInstanceName = instance.CachedInstanceName.Substring("GlobalContent/".Length);
-                        }
-                        instance.CachedInstanceName = instance.CachedInstanceName.Replace("/", "_");
+                        name = FileManager.RemovePath(name);
                     }
                 }
                 else
                 {
-                    instance.CachedInstanceName = FileManager.RemovePath(instance.CachedInstanceName);
-                }
-
-                if (instance.CachedInstanceName.Length > 0 && char.IsDigit(instance.CachedInstanceName[0]))
-                {
-                    instance.CachedInstanceName = '_' + instance.CachedInstanceName;
+                    // Might be something like:  "GlobalContent/FolderInGlobalContent/SceneFileInFolder"
+                    if (name.StartsWith("GlobalContent/"))
+                    {
+                        name = name.Substring("GlobalContent/".Length);
+                    }
+                    name = name.Replace("/", "_");
                 }
             }
+            else
+            {
+                name = FileManager.RemovePath(name);
+            }
 
-            return instance.CachedInstanceName;
+            if (name.Length > 0 && char.IsDigit(name[0]))
+            {
+                name = '_' + name;
+            }
+
+            instance.CachedInstanceName = name;
+            return name;
         }
     }
 }
