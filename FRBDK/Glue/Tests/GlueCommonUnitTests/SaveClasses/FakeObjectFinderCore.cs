@@ -54,8 +54,14 @@ public class FakeObjectFinderCore : IObjectFinderCore
     public GlueElement GetElementContaining(NamedObjectSave namedObjectSave) =>
         _containersByNamedObject.TryGetValue(namedObjectSave, out var container) ? container : null;
 
-    public GlueElement GetElementContaining(ReferencedFileSave referencedFileSave) =>
-        _containersByReferencedFile.TryGetValue(referencedFileSave, out var container) ? container : null;
+    /// <summary>Runs while a file's container is looked up, to see the file's state part-way through a computation.</summary>
+    public Action<ReferencedFileSave> WhileGettingContainer;
+
+    public GlueElement GetElementContaining(ReferencedFileSave referencedFileSave)
+    {
+        WhileGettingContainer?.Invoke(referencedFileSave);
+        return _containersByReferencedFile.TryGetValue(referencedFileSave, out var container) ? container : null;
+    }
 
     public GlueElement GetElementContaining(CustomVariable customVariable) =>
         _containersByCustomVariable.TryGetValue(customVariable, out var container) ? container : null;
