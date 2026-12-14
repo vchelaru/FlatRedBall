@@ -24,7 +24,7 @@ namespace Npc.Data
         {
             Add(PlatformProjectInfo.Frb1Category, "Desktop - MonoGame", "Windows, Mac, Linux · .NET 9",
                 "FlatRedBallDesktopGlMonoGameTemplate",
-                "http://files.flatredball.com/content/FrbXnaTemplates/DailyBuild/ZippedTemplates/FlatRedBallDesktopGlMonoGameTemplate.zip");
+                "https://github.com/vchelaru/FlatRedBall/releases/download/templates/FlatRedBallDesktopGlMonoGameTemplate.zip");
 
             // Android and iOS are deliberately absent: their engines stopped building when the
             // net8.0-android and net8.0-ios workloads went end of life, so the newest zip on the
@@ -33,11 +33,11 @@ namespace Npc.Data
 
             Add(PlatformProjectInfo.Frb1Category, "Desktop - FNA", "Windows, Mac, Linux · .NET 7",
                 "FlatRedBallDesktopFnaTemplate",
-                "http://files.flatredball.com/content/FrbXnaTemplates/DailyBuild/ZippedTemplates/FlatRedBallDesktopFnaTemplate.zip");
+                "https://github.com/vchelaru/FlatRedBall/releases/download/templates/FlatRedBallDesktopFnaTemplate.zip");
 
             Add(PlatformProjectInfo.Frb1Category, "Web - Kni", "Browsers",
                 "FlatRedBallWebTemplate",
-                "https://files.flatredball.com/content/FrbXnaTemplates/DailyBuild/ZippedTemplates/FlatRedBallWebTemplate.zip");
+                "https://github.com/vchelaru/FlatRedBall/releases/download/templates/FlatRedBallWebTemplate.zip");
 
             // FlatRedBall 2 ships its templates as a nuget package rather than a zip this repo builds,
             // so this entry is created by the dotnet CLI and is exempt from the zip-pipeline checks in

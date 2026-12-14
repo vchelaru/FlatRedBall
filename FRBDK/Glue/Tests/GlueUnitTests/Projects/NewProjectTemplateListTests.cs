@@ -63,6 +63,22 @@ public class NewProjectTemplateListTests
         }
     }
 
+    // Engine.yml publishes each template zip, named after its template folder, to a GitHub release. A URL
+    // pointing anywhere else downloads a zip no release refreshes.
+    [Fact]
+    public void EveryTemplateUrl_ShouldPointAtTheReleaseEngineYmlPublishes()
+    {
+        var workflow = File.ReadAllText(Path.Combine(RepoPaths.FrbRoot, ".github", "workflows", "Engine.yml"));
+        var upload = Regex.Match(workflow, @"gh release upload (\S+)");
+        upload.Success.ShouldBeTrue("Could not find the template release upload in Engine.yml.");
+        var tag = upload.Groups[1].Value;
+
+        foreach (var project in EmptyTemplates.Projects.Where(project => !string.IsNullOrEmpty(project.Url)))
+        {
+            project.Url.ShouldBe($"https://github.com/vchelaru/FlatRedBall/releases/download/{tag}/{project.Namespace}.zip");
+        }
+    }
+
     // Namespace is the template folder name; it is also the token ProjectCreationHelper replaces with
     // the new project's name. AddNewLocalProjectOption is the "Select Local Project..." row, which
     // points at a folder the user picks rather than at a template in this repo.
