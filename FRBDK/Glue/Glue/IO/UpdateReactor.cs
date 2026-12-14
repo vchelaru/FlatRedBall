@@ -31,6 +31,12 @@ namespace FlatRedBall.Glue.IO
         #region Fields/Properties
 
         public const string ReloadingProjectDescription = "Reloading Project";
+
+        /// <summary>
+        /// Reloads the main project after its .csproj changed on disk. Tests replace it to see the reload requested
+        /// without loading a real game project.
+        /// </summary>
+        internal static Func<string, Task> ReloadMainProject = fileName => GlueCommands.Self.LoadProjectAsync(fileName);
         //static object mUpdateFileLock = new object();
 
         #endregion
@@ -256,7 +262,7 @@ namespace FlatRedBall.Glue.IO
                         //});
                         // Whenever files flush, there are times when there are multiple files. We want to add or move to end so the other files have a chance to load:
                         TaskManager.Self.Add(
-                            () => GlueCommands.Self.LoadProjectAsync(changedFile),
+                            () => ReloadMainProject(changedFile),
                             "Reloading Project due to changed file", 
                             TaskExecutionPreference.AddOrMoveToEnd, 
                             doOnUiThread: false);

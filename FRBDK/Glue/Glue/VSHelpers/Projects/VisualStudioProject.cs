@@ -154,7 +154,7 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
         protected VisualStudioProject(Project project)
         {
             mProject = project;
-            lastSyncedText = TryReadAllText(project.FullPath);
+            lastSyncedText = EvaluatedText(project);
 
             CodeProject = this;
 
@@ -764,6 +764,7 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
             if (wasChanged && IsMaintainedByGlue)
             {
                 mProject.Save(mProject.ProjectFileLocation.File);
+                FileWatchManager.IgnoreChangesWhileUnchanged(FullFileName);
                 lastSyncedText = TryReadAllText(mProject.FullPath);
             }
 
@@ -1137,7 +1138,36 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
                     RaiseSaving(FullFileName.FullPath);
 
                     System.IO.File.WriteAllText(FullFileName.FullPath, newText, stringWriter.Encoding);
+                    // Skips only this write: a change made right after it still gets reloaded.
+                    FileWatchManager.IgnoreChangesWhileUnchanged(FullFileName);
                 }
+            }
+        }
+
+        /// <summary>
+        /// The text the project was evaluated from. That is the file on disk unless the file changed after the
+        /// evaluation (Glue evaluates early, on a background thread), in which case it is the evaluated XML, so the
+        /// change still counts as made on disk.
+        /// </summary>
+        static string EvaluatedText(Project project)
+        {
+            var diskText = TryReadAllText(project.FullPath);
+            if (diskText == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                using var collection = new ProjectCollection();
+                var diskRoot = Microsoft.Build.Construction.ProjectRootElement.Create(
+                    System.Xml.XmlReader.Create(new StringReader(diskText)), collection);
+                return diskRoot.RawXml == project.Xml.RawXml ? diskText : project.Xml.RawXml;
+            }
+            catch (Exception exception) when (exception is System.Xml.XmlException or Microsoft.Build.Exceptions.InvalidProjectFileException)
+            {
+                // Caught mid-write by another tool: what is on disk is not what was evaluated.
+                return project.Xml.RawXml;
             }
         }
 

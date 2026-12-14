@@ -180,15 +180,9 @@ Additional Info:
                 projectBase = CreatePlatformSpecificProject(coreVisualStudioProject, fileName);
             }
 
-            // It may be null if the project is of an unknown type.  
+            // It may be null if the project is of an unknown type.
             // We'll handle that problem outside of this function.
-            if (projectBase != null)
-            {
-                projectBase.Saving += FlatRedBall.Glue.IO.FileWatchManager.IgnoreNextChangeOnFile;
-                // Saving seems to cause 2 file changes, so we're going to ignore 2, what a hack!
-                projectBase.Saving += FlatRedBall.Glue.IO.FileWatchManager.IgnoreNextChangeOnFile;
-            }
-
+            // VisualStudioProject.Save marks its own write for the file watcher to skip.
             result.Project = projectBase;
             return result;
         }
