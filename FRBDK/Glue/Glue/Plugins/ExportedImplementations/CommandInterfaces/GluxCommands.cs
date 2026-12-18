@@ -175,8 +175,9 @@ public class GluxCommands : IGluxCommands
     /// </summary>
     public void SaveProjectAndElements(TaskExecutionPreference taskExecutionPreference = TaskExecutionPreference.Asap)
     { 
+        var requestedBy = GlueFileBaseline.CaptureSaveRequester();
         TaskManager.Self.Add(
-            () => SaveProjectAndElementsImmediately(),
+            () => GlueFileBaseline.RunSave(requestedBy, SaveProjectAndElementsImmediately),
             "Saving Glue Project and all Elements",
             // asap because otherwise this may get added
             // after a reload command
@@ -230,7 +231,8 @@ public class GluxCommands : IGluxCommands
 
         if(GlueState.Self.CurrentGlueProject?.FileVersion >= (int)GlueProjectSave.GluxVersions.SeparateJsonFilesForElements)
         {
-            await TaskManager.Self.AddAsync(async () =>
+            var requestedBy = GlueFileBaseline.CaptureSaveRequester();
+            await TaskManager.Self.AddAsync(() => GlueFileBaseline.RunSave(requestedBy, async () =>
             {
                 var target = GlueState.Self.GlueProjectFileName;
                 var glueDirectory = target.GetDirectoryContainingThis();
@@ -272,7 +274,7 @@ public class GluxCommands : IGluxCommands
                 }
                 GlueFileBaseline.Write(locationToSave, serialized);
 
-            }, $"{nameof(SaveElementAsync)} {element}", taskExecutionPreference);
+            }), $"{nameof(SaveElementAsync)} {element}", taskExecutionPreference);
         }
         else
         {
@@ -319,8 +321,10 @@ public class GluxCommands : IGluxCommands
         }
         if(GlueState.Self.CurrentGlueProject.FileVersion >= (int)GluxVersions.SeparateJsonFilesForElements)
         {
+            var requestedBy = GlueFileBaseline.CaptureSaveRequester();
             await TaskManager.Self.AddAsync(
-                () => GlueState.Self.CurrentGlueProject.SaveGlujFile("GLUE", GlueState.Self.GlueProjectFileName.FullPath),
+                () => GlueFileBaseline.RunSave(requestedBy,
+                    () => GlueState.Self.CurrentGlueProject.SaveGlujFile("GLUE", GlueState.Self.GlueProjectFileName.FullPath)),
                 nameof(SaveGlujFile),
                 taskExecutionPreference);
         }

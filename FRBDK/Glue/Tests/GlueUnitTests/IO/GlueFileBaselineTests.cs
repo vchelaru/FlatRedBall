@@ -31,6 +31,9 @@ public class GlueFileBaselineTests : IDisposable
     readonly string originalDefaultRelativeDirectory;
     readonly Action<FilePath> originalReload;
     readonly List<FilePath> reloads = new();
+    readonly string originalLogFilePath;
+    readonly Action<string> originalShowLogPrompt;
+    readonly List<string> logPrompts = new();
     readonly string projectDirectory;
 
     public GlueFileBaselineTests()
@@ -43,6 +46,10 @@ public class GlueFileBaselineTests : IDisposable
         originalDefaultRelativeDirectory = FileManager.DefaultRelativeDirectory;
         originalReload = GlueFileBaseline.ReloadChangedFile;
         GlueFileBaseline.ReloadChangedFile = filePath => { lock (reloads) { reloads.Add(filePath); } };
+        originalLogFilePath = GlueFileBaseline.LogFilePath;
+        originalShowLogPrompt = GlueFileBaseline.ShowLogPrompt;
+        GlueFileBaseline.LogFilePath = Path.Combine(directory, "SkippedGlueSaves.log");
+        GlueFileBaseline.ShowLogPrompt = logFilePath => { lock (logPrompts) { logPrompts.Add(logFilePath); } };
 
         GlueState.Self.CurrentMainProject =
             TestVisualStudioProjectFactory.CreateInNewTempDirectory(out projectDirectory, parentDirectory: directory);
@@ -53,6 +60,8 @@ public class GlueFileBaselineTests : IDisposable
     public void Dispose()
     {
         GlueFileBaseline.ReloadChangedFile = originalReload;
+        GlueFileBaseline.LogFilePath = originalLogFilePath;
+        GlueFileBaseline.ShowLogPrompt = originalShowLogPrompt;
         GlueFileBaseline.Clear();
         // Turns the watcher off rather than back on: an earlier test's project folder may be gone already.
         GlueState.Self.CurrentMainProject = null;
@@ -120,6 +129,25 @@ public class GlueFileBaselineTests : IDisposable
     }
 
     [Fact]
+    public async Task SkippedWrite_ShouldLogTheChangeAndWhatAskedForTheSave_AndPromptOnce()
+    {
+        CreateAndLoadProject();
+        var level = ObjectFinder.Self.GlueProject.Screens.Single();
+        AddInstanceOnDisk("YogSothothInstance");
+
+        await GlueCommands.Self.GluxCommands.SaveElementAsync(level);
+        await GlueCommands.Self.GluxCommands.SaveElementAsync(level);
+
+        var log = File.ReadAllText(GlueFileBaseline.LogFilePath);
+        log.ShouldContain("Glue did not save " + LevelPath.FullPath);
+        log.ShouldContain("YogSothothInstance");
+        // The save runs as a queued task, so only the stack captured when it was queued names this caller.
+        log.ShouldContain(nameof(SkippedWrite_ShouldLogTheChangeAndWhatAskedForTheSave_AndPromptOnce));
+        log.Split("==== ").Length.ShouldBe(3);
+        logPrompts.ShouldBe(new[] { GlueFileBaseline.LogFilePath });
+    }
+
+    [Fact]
     public async Task Save_ShouldWrite_WhenOnlyGlueChangedTheFile()
     {
         CreateAndLoadProject();
@@ -131,6 +159,8 @@ public class GlueFileBaselineTests : IDisposable
 
         File.ReadAllText(LevelPath.FullPath).ShouldContain("AddedInGlue");
         reloads.ShouldBeEmpty();
+        File.Exists(GlueFileBaseline.LogFilePath).ShouldBeFalse();
+        logPrompts.ShouldBeEmpty();
         // The watcher skips Glue's own write.
         FileWatchManager.IsUnchangedSelfWrite(LevelPath).ShouldBeTrue();
     }
