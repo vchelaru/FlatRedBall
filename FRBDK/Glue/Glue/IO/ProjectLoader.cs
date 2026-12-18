@@ -213,6 +213,9 @@ namespace FlatRedBall.Glue.IO
             TaskManager.Self.IsTaskProcessingEnabled = false;
             TaskManager.Self.RecordTaskHistory($"--Starting to load project {projectFileName}--");
 
+            // What a previous project's files held says nothing about this one's.
+            GlueFileBaseline.Clear();
+
             SetInitWindowText("Loading code project", initializationWindow);
 
             // Reading the .gluj and its element files doesn't need the .csproj, so it starts during startup

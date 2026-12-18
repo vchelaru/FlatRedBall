@@ -250,14 +250,17 @@ public class GluxCommands : IGluxCommands
 
                 var serialized = JsonConvert.SerializeObject(clone, settings);
 
-                var locationToSave = glueDirectory + element.Name + "." + extension;
+                var locationToSave = new FilePath(glueDirectory + element.Name + "." + extension);
 
-                if (onlyIfChanged && File.Exists(locationToSave) && File.ReadAllText(locationToSave) == serialized)
+                if (onlyIfChanged && File.Exists(locationToSave.FullPath) && File.ReadAllText(locationToSave.FullPath) == serialized)
                 {
                     return;
                 }
 
-                FileWatchManager.IgnoreNextChangeOnFile(locationToSave);
+                if (!GlueFileBaseline.CanWrite(locationToSave))
+                {
+                    return;
+                }
 
                 if (element is EntitySave entitySave)
                 {
@@ -267,7 +270,7 @@ public class GluxCommands : IGluxCommands
                 {
                     await PluginManager.ReactToScreenJsonSaveAsync(screenSave.Name, serialized);
                 }
-                FileManager.SaveText(serialized, locationToSave);
+                GlueFileBaseline.Write(locationToSave, serialized);
 
             }, $"{nameof(SaveElementAsync)} {element}", taskExecutionPreference);
         }
@@ -455,10 +458,11 @@ public class GluxCommands : IGluxCommands
                 if (MainGlueWindow.Self?.HasErrorOccurred != true)
                 {
                     var filter = ElementSaveFilter;
-                    List<FilePath> fileChangesToIgnore = GlueState.Self.CurrentGlueProject.GetAllSerializedFiles(GlueState.Self.GlueProjectFileName, filter);
-                    foreach (var fileToIgnore in fileChangesToIgnore)
+                    // The old .glux (XML) save is not written through GlueFileBaseline, so it still needs the
+                    // time-based ignore.
+                    if (ProjectManager.GlueProjectSave.FileVersion < (int)GlueProjectSave.GluxVersions.GlueSavedToJson)
                     {
-                        FileWatchManager.IgnoreNextChangeOnFile(fileToIgnore);
+                        FileWatchManager.IgnoreNextChangeOnFile(GlueState.Self.GlueProjectFileName);
                     }
 
                     Exception lastException;
