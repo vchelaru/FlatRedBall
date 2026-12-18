@@ -21,6 +21,7 @@ namespace FlatRedBall.Forms.Controls.Popups
         public string Message { get; set; }
         public Layer FrbLayer { get; set; }
         public double DurationInSeconds { get; set; }
+        public int Generation { get; set; }
     }
 
     #endregion
@@ -40,6 +41,9 @@ namespace FlatRedBall.Forms.Controls.Popups
         public static Layer DefaultToastLayer { get; set; }
         static IList liveToasts;
         static bool hasBeenStarted;
+        // Incremented by DestroyLiveToasts. A message from an older generation is dropped,
+        // including one the loop has already taken from the queue but not yet shown.
+        static int generation;
 
         static void Start()
         {
@@ -80,17 +84,21 @@ namespace FlatRedBall.Forms.Controls.Popups
                 }
             }
 
-            var toastInfo = new ToastInfo { Message = message, FrbLayer = frbLayer, DurationInSeconds = durationInSeconds};
+            var toastInfo = new ToastInfo { Message = message, FrbLayer = frbLayer, DurationInSeconds = durationInSeconds, Generation = Volatile.Read(ref generation) };
 
             toastMessages.Add(toastInfo);
         }
 
         /// <summary>
-        /// Removes all live toasts from all managers. This is called automatically when a Screen is destroyed.
+        /// Removes all live toasts from all managers and discards every toast still waiting in the queue,
+        /// so a toast queued before this call never shows. Toasts queued after this call show normally.
+        /// This is called automatically when a Screen is destroyed.
         /// </summary>
         public static void DestroyLiveToasts()
         {
-            int numberOfToastsToClean = liveToasts?.Count ?? 0;
+            Interlocked.Increment(ref generation);
+            while (toastMessages.TryTake(out _)) { }
+
             if(liveToasts != null)
             {
                 foreach(Toast item in liveToasts)
@@ -132,6 +140,11 @@ namespace FlatRedBall.Forms.Controls.Popups
                 // the PNG for the first time:
                 await Instructions.InstructionManager.DoOnMainThreadAsync(() =>
                 {
+                    // DestroyLiveToasts also runs on the main thread, so this check can't race it.
+                    if (message.Generation != Volatile.Read(ref generation))
+                    {
+                        return;
+                    }
                     try
                     {
                         var visual = FrameworkElement.GetGraphicalUiElementForFrameworkElement(typeof(Toast));
