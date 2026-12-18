@@ -130,12 +130,13 @@ public static class GlueProjectSaveExtensions
         settings.NullValueHandling = NullValueHandling.Ignore;
         settings.DefaultValueHandling = DefaultValueHandling.IgnoreAndPopulate;
         var serialized = JsonConvert.SerializeObject(clone, Formatting.Indented, settings);
+        if (!GlueFileBaseline.CanWrite(filePath))
+        {
+            return;
+        }
         PluginManager.ReactToGlueJsonSaveAsync(serialized);
 
-        FileWatchManager.IgnoreNextChangeOnFile(filePath);
-
-
-        FileManager.SaveText(serialized, filePath.FullPath);
+        GlueFileBaseline.Write(filePath, serialized);
     }
 
     public static void SaveMainAndElementsToFile(this GlueProjectSave glueProjectSave, FilePath filePath, string tag,
@@ -166,8 +167,11 @@ public static class GlueProjectSaveExtensions
             settings.NullValueHandling = NullValueHandling.Ignore;
             settings.DefaultValueHandling = DefaultValueHandling.IgnoreAndPopulate;
             var serialized = JsonConvert.SerializeObject(clone, Formatting.Indented, settings);
-            PluginManager.ReactToGlueJsonSaveAsync(serialized);
-            FileManager.SaveText(serialized, fileName);
+            if (GlueFileBaseline.CanWrite(filePath))
+            {
+                PluginManager.ReactToGlueJsonSaveAsync(serialized);
+                GlueFileBaseline.Write(filePath, serialized);
+            }
 
         }
         else
@@ -447,10 +451,14 @@ public static class GlueProjectSaveExtensions
             }
             var serialized = JsonConvert.SerializeObject(entity, settings);
 
-            var locationToSave = glueDirectory + entity.Name + "." + GlueProjectSave.EntityExtension;
+            var locationToSave = new FilePath(glueDirectory + entity.Name + "." + GlueProjectSave.EntityExtension);
+            if (!GlueFileBaseline.CanWrite(locationToSave))
+            {
+                continue;
+            }
 
             PluginManager.ReactToEntityJsonSaveAsync(entity.Name, serialized);
-            FileManager.SaveText(serialized, locationToSave);
+            GlueFileBaseline.Write(locationToSave, serialized);
         }
 
         foreach (var screen in clone.Screens)
@@ -461,10 +469,14 @@ public static class GlueProjectSaveExtensions
             }
             var serialized = JsonConvert.SerializeObject(screen, settings);
 
-            var locationToSave = glueDirectory + screen.Name + "." + GlueProjectSave.ScreenExtension;
+            var locationToSave = new FilePath(glueDirectory + screen.Name + "." + GlueProjectSave.ScreenExtension);
+            if (!GlueFileBaseline.CanWrite(locationToSave))
+            {
+                continue;
+            }
 
             PluginManager.ReactToScreenJsonSaveAsync(screen.Name, serialized);
-            GlueCommands.Self.TryMultipleTimes(() => FileManager.SaveText(serialized, locationToSave));
+            GlueCommands.Self.TryMultipleTimes(() => GlueFileBaseline.Write(locationToSave, serialized));
         }
 
         clone.Entities.Clear();
@@ -608,6 +620,7 @@ public static class GlueProjectSaveExtensions
         if (prefetched != null)
         {
             PluginManager.ReactToGlueJsonLoadAsync(prefetched.MainText);
+            GlueFileBaseline.RecordRead(fileName, prefetched.MainText);
             mainGlueProjectSave = prefetched.Main;
         }
         else if(fileName.Extension == "glux")
@@ -620,6 +633,7 @@ public static class GlueProjectSaveExtensions
             if(fileName.Exists())
             {
                 var text = System.IO.File.ReadAllText(fileName.FullPath);
+                GlueFileBaseline.RecordRead(fileName, text);
                 PluginManager.ReactToGlueJsonLoadAsync(text);
                 mainGlueProjectSave = JsonConvert.DeserializeObject<GlueProjectSave>(text);
             }
@@ -666,8 +680,10 @@ public static class GlueProjectSaveExtensions
     // Same order, plugin notifications and null checks as LoadReferencedScreensAndEntities.
     private static void AddPrefetchedScreensAndEntities(PrefetchedGlueProject prefetched, GlueProjectSave main)
     {
+        var glueDirectory = prefetched.File.GetDirectoryContainingThis();
         foreach (var (name, text, screen) in prefetched.Screens)
         {
+            GlueFileBaseline.RecordRead(glueDirectory + name + "." + GlueProjectSave.ScreenExtension, text);
             PluginManager.ReactToScreenJsonLoadAsync(name, text);
             if (screen != null)
             {
@@ -676,6 +692,7 @@ public static class GlueProjectSaveExtensions
         }
         foreach (var (name, text, entity) in prefetched.Entities)
         {
+            GlueFileBaseline.RecordRead(glueDirectory + name + "." + GlueProjectSave.EntityExtension, text);
             PluginManager.ReactToEntityJsonLoadAsync(name, text);
             if (entity != null)
             {
@@ -697,6 +714,7 @@ public static class GlueProjectSaveExtensions
             if (path.Exists())
             {
                 var fileContents = System.IO.File.ReadAllText(path.FullPath);
+                GlueFileBaseline.RecordRead(path, fileContents);
                 PluginManager.ReactToScreenJsonLoadAsync(screenReference.Name, fileContents);
                 var deserialized = JsonConvert.DeserializeObject<ScreenSave>(fileContents);
 
@@ -718,6 +736,7 @@ public static class GlueProjectSaveExtensions
             if (path.Exists())
             {
                 var fileContents = System.IO.File.ReadAllText(path.FullPath);
+                GlueFileBaseline.RecordRead(path, fileContents);
                 PluginManager.ReactToEntityJsonLoadAsync(entityReference.Name, fileContents);
                 var deserialized = JsonConvert.DeserializeObject<EntitySave>(fileContents);
 
