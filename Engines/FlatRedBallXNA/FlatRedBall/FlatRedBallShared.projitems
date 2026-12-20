@@ -187,6 +187,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Input\Xbox360Gamepad.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Instructions\DelegateInstruction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Instructions\GenericInstruction.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Instructions\MemberSetInstruction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Instructions\IInstructable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Instructions\Instruction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Instructions\InstructionBlueprint.cs" />

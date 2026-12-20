@@ -38,6 +38,8 @@ namespace FlatRedBall.Instructions
         internal object ValueToSet;
         internal Action Action;
         internal Action<T> ActionT;
+        // Made by Set<T>, whose T carries the annotation that keeps the members it sets by name.
+        internal Func<T, string, object, Instruction> CreateSetInstruction;
         internal Type type;
 
 
@@ -119,17 +121,14 @@ namespace FlatRedBall.Instructions
             return this;
         }
 
-        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026",
-            Justification = "The reflective branch is only reached through the Set extension method, which is annotated. Call(...).After does not use reflection.")]
-        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050",
-            Justification = "The reflective branch is only reached through the Set extension method, which is annotated. Call(...).After does not use reflection.")]
         public Instruction After(double time)
         {
             Instruction toReturn;
 
             if (mSetOrCall == SetOrCall.Set)
             {
-                toReturn = CreateSetInstruction(time);
+                toReturn = CreateSetInstruction(Caller, MemberToSet, ValueToSet);
+                toReturn.TimeToExecute = TimeManager.CurrentTime + time;
             }
             else if (ActionT != null)
             {
@@ -150,46 +149,6 @@ namespace FlatRedBall.Instructions
             Caller.Instructions.Add(toReturn);
 
             return toReturn;
-        }
-
-        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Sets a member by name with reflection. Under trimming or Native AOT the member may have been removed.")]
-#if NET7_0_OR_GREATER
-        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Creates an Instruction<,> for the member's type at runtime.")]
-#endif
-        GenericInstruction CreateSetInstruction(double time)
-        {
-            Type memberType = GetMemberType(MemberToSet);
-            Type instructionType = typeof(Instruction<,>).MakeGenericType(typeof(T), memberType);
-
-            GenericInstruction instruction = (GenericInstruction)Activator.CreateInstance(instructionType);
-
-            instruction.TimeToExecute = TimeManager.CurrentTime + time;
-            instruction.SetTarget(Caller);
-            instruction.Member = MemberToSet;
-            instruction.MemberValueAsObject = ValueToSet;
-            return instruction;
-        }
-
-        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Looks up the member by name.")]
-        Type GetMemberType(string memberName)
-        {
-            FieldInfo fieldInfo = typeof(T).GetField(memberName);
-
-            if (fieldInfo != null)
-            {
-                return fieldInfo.FieldType;
-            }
-            else
-            {
-                PropertyInfo propertyInfo = typeof(T).GetProperty(memberName);
-
-                if (propertyInfo != null)
-                {
-                    return propertyInfo.PropertyType;
-                }
-            }
-
-            throw new Exception("The value " + memberName + " is an invalid member");
         }
     }
 
@@ -222,14 +181,15 @@ namespace FlatRedBall.Instructions
             return holder.Call(action);
         }
 
-        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Sets a member by name with reflection. Under trimming or Native AOT the member may have been removed. Use Call with a delegate instead.")]
-#if NET7_0_OR_GREATER
-        [System.Diagnostics.CodeAnalysis.RequiresDynamicCode("Creates an Instruction<,> for the member's type at runtime.")]
-#endif
-        public static ITo Set<T>(this T caller, string value) where T : IInstructable
+        /// <summary>
+        /// Sets the named public field or property on the caller when the instruction runs, by reflection. Works
+        /// under Native AOT and trimming: the annotation on T keeps the caller type's fields and properties.
+        /// </summary>
+        public static ITo Set<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(LateBinder.AccessedMembers)] T>(this T caller, string value) where T : IInstructable
         {
             SetHolder<T> holder = new SetHolder<T>();
             holder.Caller = caller;
+            holder.CreateSetInstruction = (target, member, valueToSet) => new MemberSetInstruction<T>(target, member, valueToSet);
             return holder.Set(value);
         }
         
