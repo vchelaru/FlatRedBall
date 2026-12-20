@@ -1321,6 +1321,8 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
             AddCodeBuildItems(projectBase);
 
+            RemoveMissingLinkedFiles(projectBase.Directory);
+
             Plugins.EmbeddedPlugins.SyncedProjects.SyncedProjectLogic.Self.SyncContentFromTo(
                 (VisualStudioProject)projectBase, this);
 
@@ -1462,6 +1464,29 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
         /// Returns whether any non-imported item in this project's include resolves to <paramref name="filePath"/>.
         /// </summary>
         public bool IsFileReferenced(FilePath filePath) => GetItemsReferencing(filePath).Count > 0;
+
+        /// <summary>
+        /// Removes linked items whose file is under <paramref name="mainProjectDirectory"/> and no longer
+        /// exists. Sync only adds links, so this is what drops a file the main project lost outside Glue.
+        /// A missing linked file breaks the build anyway, so removing it cannot lose anything that worked.
+        /// </summary>
+        /// <returns>Whether anything was removed. The caller saves the project.</returns>
+        public bool RemoveMissingLinkedFiles(FilePath mainProjectDirectory)
+        {
+            // The trailing slash keeps a sibling folder such as "MainWeb" from matching "Main".
+            var mainRoot = mainProjectDirectory.Standardized.TrimEnd('/') + "/";
+
+            var missing = EvaluatedItems
+                .Where(item => !item.IsImported && item.GetLink() != null)
+                .Where(item =>
+                {
+                    FilePath itemPath = this.Directory + item.EvaluatedInclude;
+                    return itemPath.Standardized.StartsWith(mainRoot) && !itemPath.Exists();
+                })
+                .ToList();
+
+            return RemoveItems(missing);
+        }
 
         List<ProjectItem> GetItemsReferencing(FilePath filePath) =>
             EvaluatedItems
