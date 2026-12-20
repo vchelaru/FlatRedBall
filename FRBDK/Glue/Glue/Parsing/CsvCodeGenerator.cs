@@ -248,6 +248,11 @@ namespace FlatRedBall.Glue
 
             if (succeeded)
             {
+                var project = GlueState.Self.CurrentGlueProject;
+                if (project != null && project.FileVersion >= (int)GlueProjectSave.GluxVersions.CsvClassesHaveClone)
+                {
+                    GenerateClone(codeBlock, className, members, untypedMembers);
+                }
 
                 ICodeBlock codeContent = CodeWriter.CreateClass(ProjectManager.ProjectNamespace + ".DataTypes", className, true, members, false, new List<string>(), untypedMembers, codeBlock);
 
@@ -283,6 +288,43 @@ namespace FlatRedBall.Glue
             //    Plugins.PluginManager.ReceiveOutput(message);
             //}
             return succeeded;
+        }
+
+        /// <summary>
+        /// Generates a typed Clone that copies the row without reflection or serialization (FileManager.CloneObject
+        /// round-trips through XmlSerializer, which Native AOT can't run). List fields get their own list; every
+        /// other field, including list elements, is copied by reference. CSV list columns are always List&lt;T&gt;.
+        /// </summary>
+        private static void GenerateClone(ICodeBlock codeBlock, string className, List<TypedMemberBase> members, Dictionary<string, string> untypedMembers)
+        {
+            var listFieldNames = new List<string>();
+            foreach (var member in members)
+            {
+                if (member.MemberType.IsGenericType && member.MemberType.GetGenericTypeDefinition() == typeof(List<>))
+                {
+                    listFieldNames.Add(GetFieldName(member.MemberName));
+                }
+            }
+            foreach ((string memberName, string type) in untypedMembers)
+            {
+                if (type.StartsWith("System.Collections.Generic.List<") || type.StartsWith("List<"))
+                {
+                    listFieldNames.Add(GetFieldName(memberName));
+                }
+            }
+
+            var function = codeBlock.Function("public " + className, "Clone", "");
+            function.Line($"var newInstance = ({className})this.MemberwiseClone();");
+            foreach (var fieldName in listFieldNames)
+            {
+                // Enumerable.ToList infers the element type, so no type name has to be written out.
+                function.Line($"newInstance.{fieldName} = this.{fieldName} == null ? null : System.Linq.Enumerable.ToList(this.{fieldName});");
+            }
+            function.Line("return newInstance;");
+
+            // A list member's name carries its initializer: "Items = new System.Collections.Generic.List<int>()".
+            static string GetFieldName(string memberName) =>
+                memberName.Contains("=") ? memberName.Substring(0, memberName.IndexOf('=')).Trim() : memberName;
         }
 
         private static bool CreateConstsForCsvEntries(ReferencedFileSave initialRfs, List<TypedMemberBase> members, Dictionary<string, string> untypedMembers, ICodeBlock codeBlock)

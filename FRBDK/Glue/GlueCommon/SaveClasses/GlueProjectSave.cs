@@ -290,6 +290,12 @@ namespace FlatRedBall.Glue.SaveClasses
             // (CS0234) instead of Glue refusing the file at edit time.
             SeqjSequenceFiles = 79,
 
+            // December 20, 2026 - Every CSV-generated class gets a typed Clone() that copies its List<T> fields, so a
+            // row can be copied without FileManager.CloneObject (an XmlSerializer round trip Native AOT can't run).
+            // Folded into 79 (not yet released). Gated because a user partial that already defines Clone() would
+            // stop compiling (CS0111).
+            CsvClassesHaveClone = 79,
+
             // December 20, 2026 - Generated ContainerRuntime exposes RenderTargetRefreshMode and RefreshRenderTarget,
             // so a render-target container can cache its baked image instead of re-rendering its children every
             // frame. Gated because the generated code names RenderTargetRefreshMode, which older GumCore dlls lack.
