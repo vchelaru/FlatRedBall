@@ -52,6 +52,7 @@ public static class GlueCliRunner
         SetFilePropertyCommand.Definition,
         SetFileExclusionCommand.Definition,
         SetStartupScreenCommand.Definition,
+        AddSyncedProjectCommand.Definition,
         AddStateCategoryCommand.Definition,
         AddStateCommand.Definition,
         SetStateVariableCommand.Definition,

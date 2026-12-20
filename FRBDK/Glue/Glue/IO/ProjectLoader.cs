@@ -805,6 +805,28 @@ namespace FlatRedBall.Glue.IO
         }
 
 
+        /// <summary>
+        /// How a synced project refers to the game's files: relative links (..\Game\File.cs) unless it sits in the
+        /// game's own folder, where the paths are the same. Set before the project's first sync: a file synced
+        /// without it gets the game's include as is, and later syncs see the file as present and never fix it.
+        /// </summary>
+        public static void ApplySyncedProjectPathMode(ProjectBase syncedProject, ProjectBase mainProject)
+        {
+            if (syncedProject.SaveAsRelativeSyncedProject == false && syncedProject.SaveAsAbsoluteSyncedProject == false)
+            {
+                syncedProject.SaveAsRelativeSyncedProject = true;
+                syncedProject.SaveAsAbsoluteSyncedProject = false;
+            }
+
+            if (String.Equals(FileManager.GetDirectory(syncedProject.FullFileName.FullPath),
+                    FileManager.GetDirectory(mainProject.FullFileName.FullPath),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                syncedProject.SaveAsRelativeSyncedProject = false;
+                syncedProject.SaveAsAbsoluteSyncedProject = false;
+            }
+        }
+
         public static bool AddSyncedProjectToProjectManager(string absoluteFileName)
         {
             bool succeeded = false;
@@ -835,19 +857,7 @@ namespace FlatRedBall.Glue.IO
 
                     vsp.Load(absoluteFileName);
 
-                    if (vsp.SaveAsRelativeSyncedProject == false && vsp.SaveAsAbsoluteSyncedProject == false)
-                    {
-                        vsp.SaveAsRelativeSyncedProject = true;
-                        vsp.SaveAsAbsoluteSyncedProject = false;
-                    }
-
-                    if (String.Equals(FileManager.GetDirectory(absoluteFileName),
-                            FileManager.GetDirectory(GlueState.Self.CurrentMainProject.FullFileName.FullPath),
-                            StringComparison.OrdinalIgnoreCase))
-                    {
-                        vsp.SaveAsRelativeSyncedProject = false;
-                        vsp.SaveAsAbsoluteSyncedProject = false;
-                    }
+                    ApplySyncedProjectPathMode(vsp, GlueState.Self.CurrentMainProject);
 
                     lock (ProjectManager.SyncedProjects)
                     {

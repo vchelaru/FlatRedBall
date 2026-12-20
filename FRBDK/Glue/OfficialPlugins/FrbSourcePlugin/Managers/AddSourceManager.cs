@@ -23,11 +23,47 @@ internal class AddSourceManager
     string GithubFilePath =>
         System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "GitHub");
 
+    /// <summary>
+    /// The FlatRedBall repository the game already references when it is linked to source, otherwise
+    /// Documents\GitHub\FlatRedBall. A synced project then links to the same checkout as the game.
+    /// </summary>
     public string DefaultFrbFilePath =>
-        System.IO.Path.Combine(GithubFilePath, "FlatRedBall");
+        FindSourceRootOfMainProject("Engines") ?? System.IO.Path.Combine(GithubFilePath, "FlatRedBall");
 
+    /// <summary>The Gum repository the game already references, otherwise Documents\GitHub\Gum.</summary>
     public string DefaultGumFilePath =>
-        System.IO.Path.Combine(GithubFilePath, "Gum");
+        FindSourceRootOfMainProject("GumCore") ?? System.IO.Path.Combine(GithubFilePath, "Gum");
+
+    static string? FindSourceRootOfMainProject(string repositoryFolder)
+    {
+        if (GlueState.Self.CurrentMainProject is not VisualStudioProject main || main.Project == null)
+        {
+            return null;
+        }
+        var references = main.Project.AllEvaluatedItems
+            .Where(item => item.ItemType == "ProjectReference")
+            .Select(item => item.EvaluatedInclude);
+        return FindSourceRoot(main.Directory, references, repositoryFolder);
+    }
+
+    /// <summary>
+    /// The repository root of the first project reference that passes through <paramref name="repositoryFolder"/>,
+    /// a folder directly under the repository root ("Engines" for FlatRedBall, "GumCore" for Gum), or null.
+    /// </summary>
+    internal static string? FindSourceRoot(string projectDirectory, IEnumerable<string> projectReferences, string repositoryFolder)
+    {
+        var marker = Path.DirectorySeparatorChar + repositoryFolder + Path.DirectorySeparatorChar;
+        foreach (var reference in projectReferences)
+        {
+            var fullPath = Path.GetFullPath(Path.Combine(projectDirectory, reference.Replace('/', Path.DirectorySeparatorChar)));
+            var index = fullPath.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (index > 0)
+            {
+                return fullPath.Substring(0, index);
+            }
+        }
+        return null;
+    }
 
     #region Shared Projects
 
