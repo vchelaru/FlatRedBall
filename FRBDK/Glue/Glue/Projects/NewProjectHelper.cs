@@ -64,6 +64,10 @@ public class NewProjectHelper
             window.ViewModel.NewProjectWizardVisibility = System.Windows.Visibility.Collapsed;
         }
         window.ProcessCommandLineArguments(commandLineArguments);
+        if (creatingSyncedProject)
+        {
+            ApplySyncedProjectDefaults(window.ViewModel, GlueState.Self.CurrentMainProject);
+        }
 
 
         NewProjectViewModel viewModelToReturn = null;
@@ -75,6 +79,18 @@ public class NewProjectHelper
             viewModelToReturn = window.ViewModel;
         }
         return viewModelToReturn;
+    }
+
+    /// <summary>
+    /// A synced project links to FRB source when the game it mirrors does, since sync never copies
+    /// project references.
+    /// </summary>
+    internal static void ApplySyncedProjectDefaults(NewProjectViewModel viewModel, ProjectBase mainProject)
+    {
+        if (mainProject?.IsFrbSourceLinked() == true)
+        {
+            viewModel.IsSourceCheckboxChecked = true;
+        }
     }
 
     public async static void CreateNewProject()
