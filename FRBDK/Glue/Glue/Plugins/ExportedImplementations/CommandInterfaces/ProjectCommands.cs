@@ -1116,6 +1116,8 @@ class ProjectCommands : IProjectCommands
 
             syncedProject.Load(filePath.FullPath);
 
+            ProjectLoader.ApplySyncedProjectPathMode(syncedProject, _glueState.CurrentMainProject);
+
             lock (ProjectManager.SyncedProjects)
             {
                 // IGlueState.SyncedProjects is intentionally read-only (IEnumerable<ProjectBase>); the
