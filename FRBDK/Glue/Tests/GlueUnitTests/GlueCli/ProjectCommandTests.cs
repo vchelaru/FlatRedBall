@@ -127,7 +127,7 @@ public class ProjectCommandTests
     /// <paramref name="withoutItems"/>, the copy loses its code and content items, so sync links the game's
     /// files into it the way it does for a project made from a template.
     /// </summary>
-    static string AddSyncedProject(TempDir project, string name, bool withoutItems = false)
+    internal static string AddSyncedProject(TempDir project, string name, bool withoutItems = false)
     {
         var folder = Path.Combine(project.Root, name);
         Directory.CreateDirectory(folder);
