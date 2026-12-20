@@ -38,7 +38,7 @@ Frames carry optional nullable tint: `Red/Green/Blue/Alpha` and a color operatio
 
 ## Keyframe interpolation (signpost)
 
-Frames carry optional `Skip{Offset,Color}Keyframe` and `{Offset,Color}Interpolation`/`Easing` fields. Shapes add the same for offset, plus size on rectangles and circles and points on polygons. `Graphics/Animation/KeyframeEvaluator.cs` evaluates them (`EvaluateOffset`, `EvaluateColor`, `EvaluateShape`, `EvaluateShapePoints`). `Sprite` applies only offset and color (`ApplyKeyframeInterpolation`); shape values are returned for the caller to apply. A new shape field goes in the shape save (`Content/Math/Geometry/*Save.cs`, `Content/Polygon/PolygonSave.cs`), `AnimationFrameSave.ShapeCollectionSaveFromXElement` and `ParseShapesJson`.
+Frames carry optional `Skip{Offset,Color,Scale}Keyframe` and `{Offset,Color,Scale}Interpolation`/`Easing` fields; frame `ScaleX`/`ScaleY` default to 1. Shapes add the same for offset, plus size on rectangles and circles and points on polygons. `Graphics/Animation/KeyframeEvaluator.cs` evaluates them (`EvaluateOffset`, `EvaluateColor`, `EvaluateScale`, `EvaluateShape`, `EvaluateShapePoints`). `Sprite` applies offset, color and scale (`ApplyKeyframeInterpolation`); frame scale multiplies the size only when `TextureScale > 0` (in `UpdateScale`). Shape values are returned for the caller to apply. A new shape field goes in the shape save (`Content/Math/Geometry/*Save.cs`, `Content/Polygon/PolygonSave.cs`), `AnimationFrameSave.ShapeCollectionSaveFromXElement` and `ParseShapesJson`.
 
 ## Key files
 

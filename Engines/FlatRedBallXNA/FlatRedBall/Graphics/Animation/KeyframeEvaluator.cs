@@ -48,7 +48,7 @@ namespace FlatRedBall.Graphics.Animation
     /// <summary>
     /// Evaluates per-frame keyframe interpolation. Every frame is a keyframe unless it opts out per group; a
     /// keyframe's curve runs to the next keyframe of the same group, spanning the summed frame lengths in
-    /// between. The groups (Offset: RelativeX/Y; Color: red/green/blue/alpha) are independent. The first
+    /// between. The groups (Offset: RelativeX/Y; Color: red/green/blue/alpha; Scale: ScaleX/Y) are independent. The first
     /// frame is always a keyframe; a non-looping chain's last keyframe holds; a looping chain's last
     /// keyframe glides back to the first. With the default (snap) curve the result is exactly the frame's own
     /// value. Mirrors FlatRedBall2's KeyframeEvaluator so both engines agree on the same file.
@@ -85,7 +85,7 @@ namespace FlatRedBall.Graphics.Animation
 
             int start, end;
             float t;
-            FindSegment(frames, loop, frameIndex, elapsedInFrame, false, out start, out end, out t);
+            FindSegment(frames, loop, frameIndex, elapsedInFrame, FrameGroup.Offset, out start, out end, out t);
 
             // Snap holds even at t == 1: the next keyframe takes over only when playback moves onto its frame.
             AnimationFrame from = frames[start];
@@ -97,6 +97,33 @@ namespace FlatRedBall.Graphics.Animation
             float eased = from.OffsetCurve.Evaluate(t);
             AnimationFrame to = frames[end];
             return new Vector2(Lerp(from.RelativeX, to.RelativeX, eased), Lerp(from.RelativeY, to.RelativeY, eased));
+        }
+
+        /// <summary>
+        /// The ScaleX/ScaleY multipliers to display, same contract as <see cref="EvaluateOffset"/> over the scale
+        /// group. An empty list yields (1, 1). Back curves can swing past the endpoints, below zero included.
+        /// </summary>
+        public static Vector2 EvaluateScale(IReadOnlyList<AnimationFrame> frames, bool loop, int frameIndex, double elapsedInFrame)
+        {
+            if (frames.Count == 0)
+            {
+                return Vector2.One;
+            }
+            frameIndex = SMath.Min(SMath.Max(frameIndex, 0), frames.Count - 1);
+
+            int start, end;
+            float t;
+            FindSegment(frames, loop, frameIndex, elapsedInFrame, FrameGroup.Scale, out start, out end, out t);
+
+            AnimationFrame from = frames[start];
+            if (end < 0 || from.ScaleCurve.IsSnap)
+            {
+                return new Vector2(from.ScaleX, from.ScaleY);
+            }
+
+            float eased = from.ScaleCurve.Evaluate(t);
+            AnimationFrame to = frames[end];
+            return new Vector2(Lerp(from.ScaleX, to.ScaleX, eased), Lerp(from.ScaleY, to.ScaleY, eased));
         }
 
         /// <summary>
@@ -114,7 +141,7 @@ namespace FlatRedBall.Graphics.Animation
 
             int start, end;
             float t;
-            FindSegment(frames, loop, frameIndex, elapsedInFrame, true, out start, out end, out t);
+            FindSegment(frames, loop, frameIndex, elapsedInFrame, FrameGroup.Color, out start, out end, out t);
 
             ResolvedKeyframeColor from = ResolveColor(frames, start);
             KeyframeColor result = new KeyframeColor
@@ -182,13 +209,13 @@ namespace FlatRedBall.Graphics.Animation
         // Locates the keyframe segment containing frameIndex: `start` is the controlling keyframe, `end` the
         // keyframe it glides to (-1 = nothing to glide to, hold `start`), `t` the linear progress through it.
         private static void FindSegment(IReadOnlyList<AnimationFrame> frames, bool loop, int frameIndex,
-            double elapsedInFrame, bool colorGroup, out int start, out int end, out float t)
+            double elapsedInFrame, FrameGroup group, out int start, out int end, out float t)
         {
             start = frameIndex;
-            while (start > 0 && IsSkipped(frames[start], colorGroup)) start--;
+            while (start > 0 && IsSkipped(frames[start], group)) start--;
 
             end = frameIndex + 1;
-            while (end < frames.Count && IsSkipped(frames[end], colorGroup)) end++;
+            while (end < frames.Count && IsSkipped(frames[end], group)) end++;
             if (end >= frames.Count)
             {
                 end = loop ? 0 : -1;
@@ -575,9 +602,21 @@ namespace FlatRedBall.Graphics.Animation
 
         #endregion
 
-        private static bool IsSkipped(AnimationFrame frame, bool colorGroup)
+        private enum FrameGroup
         {
-            return colorGroup ? frame.SkipColorKeyframe : frame.SkipOffsetKeyframe;
+            Offset,
+            Color,
+            Scale
+        }
+
+        private static bool IsSkipped(AnimationFrame frame, FrameGroup group)
+        {
+            switch (group)
+            {
+                case FrameGroup.Color: return frame.SkipColorKeyframe;
+                case FrameGroup.Scale: return frame.SkipScaleKeyframe;
+                default: return frame.SkipOffsetKeyframe;
+            }
         }
 
         private static int? LerpChannel(int? from, int? to, int fromIdentity, int toIdentity, float eased)

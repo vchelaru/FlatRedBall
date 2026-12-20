@@ -144,6 +144,11 @@ public class AnimationChainListSaveManualParityTests : IDisposable
             OffsetEasing = "InOut",
             ColorInterpolation = "SomeFutureCurve",
             ColorEasing = "In",
+            ScaleX = -1.5f,
+            ScaleY = 0.75f,
+            SkipScaleKeyframe = true,
+            ScaleInterpolation = "Quadratic",
+            ScaleEasing = "Out",
             ShapeCollectionSave = new ShapeCollectionSave
             {
                 AxisAlignedRectangleSaves =

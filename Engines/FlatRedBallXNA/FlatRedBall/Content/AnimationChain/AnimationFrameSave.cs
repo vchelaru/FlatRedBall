@@ -113,6 +113,17 @@ namespace FlatRedBall.Content.AnimationChain
             return RelativeY != 0;
         }
 
+        /// <summary>
+        /// Horizontal multiplier on the frame's sprite size, around the frame center. 1 (the default) is unscaled and
+        /// omitted from the file; negative values mirror. Does not resize the frame's shapes.
+        /// </summary>
+        public float ScaleX = 1;
+        public bool ShouldSerializeScaleX() => ScaleX != 1;
+
+        /// <summary>Vertical multiplier on the frame's sprite size. See <see cref="ScaleX"/>.</summary>
+        public float ScaleY = 1;
+        public bool ShouldSerializeScaleY() => ScaleY != 1;
+
         public ShapeCollectionSave ShapeCollectionSave
         {
             get; set;
@@ -200,6 +211,20 @@ namespace FlatRedBall.Content.AnimationChain
         public string ColorEasing;
         public bool ShouldSerializeColorEasing() => ColorEasing != null;
 
+        /// <summary>
+        /// When true this frame is not a scale keyframe: its own ScaleX/ScaleY and scale curve are ignored.
+        /// </summary>
+        public bool SkipScaleKeyframe;
+        public bool ShouldSerializeSkipScaleKeyframe() => SkipScaleKeyframe;
+
+        /// <summary>Curve type from this frame's scale to the next scale keyframe's. Same names as <see cref="OffsetInterpolation"/>.</summary>
+        public string ScaleInterpolation;
+        public bool ShouldSerializeScaleInterpolation() => ScaleInterpolation != null;
+
+        /// <summary>Easing of the scale curve: In, Out or InOut. Null means Out.</summary>
+        public string ScaleEasing;
+        public bool ShouldSerializeScaleEasing() => ScaleEasing != null;
+
         #endregion
 
         /// <summary>
@@ -235,6 +260,8 @@ namespace FlatRedBall.Content.AnimationChain
 
             RelativeX = template.RelativeX;
             RelativeY = template.RelativeY;
+            ScaleX = template.ScaleX;
+            ScaleY = template.ScaleY;
 
             Red = ToColorByte(template.Red);
             Green = ToColorByte(template.Green);
@@ -248,6 +275,9 @@ namespace FlatRedBall.Content.AnimationChain
             OffsetEasing = template.OffsetEasing;
             ColorInterpolation = template.ColorInterpolation;
             ColorEasing = template.ColorEasing;
+            SkipScaleKeyframe = template.SkipScaleKeyframe;
+            ScaleInterpolation = template.ScaleInterpolation;
+            ScaleEasing = template.ScaleEasing;
 
             foreach (AnimationFrameEvent frameEvent in template.Events)
             {
@@ -328,6 +358,8 @@ namespace FlatRedBall.Content.AnimationChain
             
             frame.RelativeX = RelativeX;
             frame.RelativeY = RelativeY;
+            frame.ScaleX = ScaleX;
+            frame.ScaleY = ScaleY;
 
             frame.Red = ToColorFloat(Red);
             frame.Green = ToColorFloat(Green);
@@ -341,6 +373,9 @@ namespace FlatRedBall.Content.AnimationChain
             frame.OffsetEasing = OffsetEasing;
             frame.ColorInterpolation = ColorInterpolation;
             frame.ColorEasing = ColorEasing;
+            frame.SkipScaleKeyframe = SkipScaleKeyframe;
+            frame.ScaleInterpolation = ScaleInterpolation;
+            frame.ScaleEasing = ScaleEasing;
 
             frame.ShapeCollectionSave = ShapeCollectionSave;
 
@@ -432,6 +467,21 @@ namespace FlatRedBall.Content.AnimationChain
                         break;
                     case "ColorEasing":
                         toReturn.ColorEasing = subElement.Value;
+                        break;
+                    case "ScaleX":
+                        toReturn.ScaleX = SceneSave.AsFloat(subElement);
+                        break;
+                    case "ScaleY":
+                        toReturn.ScaleY = SceneSave.AsFloat(subElement);
+                        break;
+                    case "SkipScaleKeyframe":
+                        toReturn.SkipScaleKeyframe = SceneSave.AsBool(subElement);
+                        break;
+                    case "ScaleInterpolation":
+                        toReturn.ScaleInterpolation = subElement.Value;
+                        break;
+                    case "ScaleEasing":
+                        toReturn.ScaleEasing = subElement.Value;
                         break;
                     case "ShapeCollectionSave":
                         toReturn.ShapeCollectionSave = ShapeCollectionSaveFromXElement(subElement);
