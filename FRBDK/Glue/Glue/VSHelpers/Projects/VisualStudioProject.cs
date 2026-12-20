@@ -349,7 +349,7 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
                         buildItem.SetMetadataValue("Link", linkValue);
 
-                        LinkedDictionary.Add(linkValue, buildItem);
+                        LinkedDictionary[linkValue] = buildItem;
 
                     }
                 }
@@ -533,7 +533,7 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
                 {
                     item.SetMetadataValue("Link", nameRelativeToThisProject);
 
-                    LinkedDictionary.Add(nameRelativeToThisProject, item);
+                    LinkedDictionary[nameRelativeToThisProject] = item;
 
 
                     if (nameRelativeToThisProject.Contains("Generated"))
@@ -818,11 +818,12 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
                 {
                     mBuildItemDictionaries[buildItem.UnevaluatedInclude] = buildItem;
 
-                    var linkMetadata = buildItem.Metadata.FirstOrDefault(metadata => String.Equals(metadata.ItemType, "Link", StringComparison.OrdinalIgnoreCase));
+                    var linkMetadata = buildItem.Metadata.FirstOrDefault(metadata => String.Equals(metadata.Name, "Link", StringComparison.OrdinalIgnoreCase));
                     if(linkMetadata != null)
                     {
                         var foundLink = linkMetadata?.EvaluatedValue;
-                        LinkedDictionary.Add(foundLink, buildItem);
+                        // Assignment rather than Add: two items can carry the same Link.
+                        LinkedDictionary[foundLink] = buildItem;
                     }
 
                 }
@@ -931,6 +932,40 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
             }
         }
 
+        /// <summary>
+        /// The Link a linked item gets when its Include changes from <paramref name="oldInclude"/> to
+        /// <paramref name="newInclude"/>: the path segments that changed are swapped at the end of the Link.
+        /// Null when the Link does not end with the changed segments, so there is nothing safe to rewrite.
+        /// </summary>
+        static string? GetRenamedLink(string oldInclude, string newInclude, string oldLink)
+        {
+            var oldSegments = oldInclude.Replace('/', '\\').Split('\\');
+            var newSegments = newInclude.Replace('/', '\\').Split('\\');
+            var linkSegments = oldLink.Replace('/', '\\').Split('\\');
+
+            var sharedCount = 0;
+            while (sharedCount < oldSegments.Length - 1 && sharedCount < newSegments.Length - 1 &&
+                string.Equals(oldSegments[sharedCount], newSegments[sharedCount], StringComparison.OrdinalIgnoreCase))
+            {
+                sharedCount++;
+            }
+
+            var oldTail = oldSegments[sharedCount..];
+            if (oldTail.Length > linkSegments.Length)
+            {
+                return null;
+            }
+
+            var linkHead = linkSegments[..^oldTail.Length];
+            var linkTail = linkSegments[^oldTail.Length..];
+            if (!linkTail.SequenceEqual(oldTail, StringComparer.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            return string.Join('\\', linkHead.Concat(newSegments[sharedCount..]));
+        }
+
         public void RenameItem(string oldName, string newName)
         {
             string unmodifiedNewName = newName;
@@ -960,16 +995,22 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
             mBuildItemDictionaries.Remove(oldName);
 
+            var oldInclude = item.UnevaluatedInclude;
             item.UnevaluatedInclude = unmodifiedNewName.Replace("/", "\\");
 
             // This could already exist (like in duplicate entries), so use the assignment rather than add:
             //mBuildItemDictionaries.Add(newName, item);
             mBuildItemDictionaries[newName] = item;
 
-            if(LinkedDictionary.ContainsKey(oldName))
+            // A synced project links the main project's files, and the Link decides where the file shows in
+            // the project and, for content, where it is copied on build. It has to follow the rename.
+            var oldLink = item.GetLink();
+            var newLink = oldLink == null ? null : GetRenamedLink(oldInclude, item.UnevaluatedInclude, oldLink);
+            if (newLink != null)
             {
-                LinkedDictionary.Remove(oldName);
-                LinkedDictionary[newName] = item;
+                item.SetLink(newLink);
+                LinkedDictionary.Remove(oldLink);
+                LinkedDictionary[newLink] = item;
             }
 
             if (newName.EndsWith(".Generated.cs", StringComparison.OrdinalIgnoreCase))
@@ -1281,6 +1322,8 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
             AddCodeBuildItems(projectBase);
 
+            RemoveMissingLinkedFiles(projectBase.Directory);
+
             Plugins.EmbeddedPlugins.SyncedProjects.SyncedProjectLogic.Self.SyncContentFromTo(
                 (VisualStudioProject)projectBase, this);
 
@@ -1423,6 +1466,29 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
         /// </summary>
         public bool IsFileReferenced(FilePath filePath) => GetItemsReferencing(filePath).Count > 0;
 
+        /// <summary>
+        /// Removes linked items whose file is under <paramref name="mainProjectDirectory"/> and no longer
+        /// exists. Sync only adds links, so this is what drops a file the main project lost outside Glue.
+        /// A missing linked file breaks the build anyway, so removing it cannot lose anything that worked.
+        /// </summary>
+        /// <returns>Whether anything was removed. The caller saves the project.</returns>
+        public bool RemoveMissingLinkedFiles(FilePath mainProjectDirectory)
+        {
+            // The trailing slash keeps a sibling folder such as "MainWeb" from matching "Main".
+            var mainRoot = mainProjectDirectory.Standardized.TrimEnd('/') + "/";
+
+            var missing = EvaluatedItems
+                .Where(item => !item.IsImported && item.GetLink() != null)
+                .Where(item =>
+                {
+                    FilePath itemPath = this.Directory + item.EvaluatedInclude;
+                    return itemPath.Standardized.StartsWith(mainRoot) && !itemPath.Exists();
+                })
+                .ToList();
+
+            return RemoveItems(missing);
+        }
+
         List<ProjectItem> GetItemsReferencing(FilePath filePath) =>
             EvaluatedItems
                 .Where(item => !item.IsImported)
@@ -1525,13 +1591,10 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
                 mBuildItemDictionaries.Remove(itemName);
 
-                if(item.Metadata.Any(metadata => metadata.ItemType == "Link"))
+                var link = item.GetLink();
+                if (link != null && LinkedDictionary.TryGetValue(link, out var linkedItem) && linkedItem == item)
                 {
-                    var evaluated = item.Metadata.First(metadata => metadata.ItemType == "Link").EvaluatedValue;
-                    if(LinkedDictionary.ContainsKey(evaluated))
-                    {
-                        LinkedDictionary.Remove(evaluated);
-                    }
+                    LinkedDictionary.Remove(link);
                 }
 
                 if(reevaluateProject)

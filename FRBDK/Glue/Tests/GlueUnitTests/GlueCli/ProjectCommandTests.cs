@@ -66,6 +66,38 @@ public class ProjectCommandTests
     }
 
     [StaFact]
+    public void Regen_ShouldRemoveSyncedProjectLinks_ToFilesTheGameNoLongerHas()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+        var syncedCsproj = AddSyncedProject(project, "BeefballWeb", withoutItems: true);
+        var contents = File.ReadAllText(syncedCsproj);
+        var firstItemGroup = contents.IndexOf("<ItemGroup>", StringComparison.Ordinal) + "<ItemGroup>".Length;
+        File.WriteAllText(syncedCsproj, contents.Insert(firstItemGroup,
+            "\r\n    <Compile Include=\"..\\Beefball\\DeletedByAPull.cs\"><Link>DeletedByAPull.cs</Link></Compile>"));
+
+        var (exitCode, output) = Run("regen", project.Root);
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        var synced = File.ReadAllText(syncedCsproj);
+        synced.ShouldNotContain("DeletedByAPull.cs", Case.Sensitive);
+        synced.ShouldContain(@"<Link>Screens\GameScreen.cs</Link>", Case.Sensitive);
+    }
+
+    [StaFact]
+    public void RenameEntity_ShouldUpdateTheSyncedProjectLink()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+        var syncedCsproj = AddSyncedProject(project, "BeefballWeb", withoutItems: true);
+
+        var (exitCode, output) = Run("rename", project.Root, "--element", "Entities\\Puck", "--to", "Disc");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        var synced = File.ReadAllText(syncedCsproj);
+        synced.ShouldContain(@"<Link>Entities\Disc.cs</Link>", Case.Sensitive);
+        synced.ShouldNotContain(@"Entities\Puck.cs", Case.Sensitive);
+    }
+
+    [StaFact]
     public void SetStartupScreen_ShouldSaveTheScreen()
     {
         using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
@@ -90,13 +122,24 @@ public class ProjectCommandTests
         Parse(output).EditFailures.ShouldHaveSingleItem().ShouldContain("is an entity", Case.Sensitive);
     }
 
-    /// <summary>Copies Beefball.csproj to a sibling folder and lists it in the .gluj's SyncedProjects.</summary>
-    static string AddSyncedProject(TempDir project, string name)
+    /// <summary>
+    /// Copies Beefball.csproj to a sibling folder and lists it in the .gluj's SyncedProjects. With
+    /// <paramref name="withoutItems"/>, the copy loses its code and content items, so sync links the game's
+    /// files into it the way it does for a project made from a template.
+    /// </summary>
+    internal static string AddSyncedProject(TempDir project, string name, bool withoutItems = false)
     {
         var folder = Path.Combine(project.Root, name);
         Directory.CreateDirectory(folder);
         var csproj = Path.Combine(folder, name + ".csproj");
-        File.Copy(Path.Combine(project.Root, "Beefball", "Beefball.csproj"), csproj);
+        var contents = File.ReadAllText(Path.Combine(project.Root, "Beefball", "Beefball.csproj"));
+        if (withoutItems)
+        {
+            contents = System.Text.RegularExpressions.Regex.Replace(contents,
+                @"<(Compile|None|Content) Include=""[^""]*""\s*(/>|>.*?</\1>)", "",
+                System.Text.RegularExpressions.RegexOptions.Singleline);
+        }
+        File.WriteAllText(csproj, contents);
         var glujPath = Path.Combine(project.Root, "Beefball", "Beefball.gluj");
         File.WriteAllText(glujPath, File.ReadAllText(glujPath)
             .Replace("\"SyncedProjects\": []", $"\"SyncedProjects\": [ \"../{name}/{name}.csproj\" ]"));

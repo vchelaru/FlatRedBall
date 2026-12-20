@@ -18,10 +18,21 @@ namespace FlatRedBall.Glue.Plugins.EmbeddedPlugins.SyncedProjects
         public void SyncContentFromTo(VisualStudioProject from, VisualStudioProject to)
         {
             var evaluatedItems = ((VisualStudioProject)from.ContentProject).EvaluatedItems;
-            var contentItemsToSync =
-                evaluatedItems
-                .Where(item => IsContentFile(item, from.ContentProject, to))
-                .ToList();
+            List<ProjectItem> contentItemsToSync;
+            // IsContentFile looks up the file's ReferencedFileSave for every item, which otherwise walks
+            // every screen and entity each time.
+            GlueCommands.Self.GluxCommands.RequestFileCache(this);
+            try
+            {
+                contentItemsToSync =
+                    evaluatedItems
+                    .Where(item => IsContentFile(item, from.ContentProject, to))
+                    .ToList();
+            }
+            finally
+            {
+                GlueCommands.Self.GluxCommands.RemoveFileCache(this);
+            }
 
             foreach (var bi in contentItemsToSync)
             {
@@ -77,9 +88,10 @@ namespace FlatRedBall.Glue.Plugins.EmbeddedPlugins.SyncedProjects
                 }
             }
 
-            // Unevaluated could be something like *.*...
-            //var rfs = GlueCommands.Self.GluxCommands.GetReferencedFileSaveFromFile(bi.UnevaluatedInclude);
-            var rfs = GlueCommands.Self.GluxCommands.GetReferencedFileSaveFromFile(bi.UnevaluatedInclude);
+            // The include is relative to the project, so resolve it there. A relative string passed to
+            // GetReferencedFileSaveFromFile is taken as relative to the content folder and finds nothing.
+            FilePath absoluteFile = buildItemOwner.MakeAbsolute(bi.UnevaluatedInclude);
+            var rfs = GlueCommands.Self.GluxCommands.GetReferencedFileSaveFromFile(absoluteFile);
 
             if (!shouldSkipContent)
             {
