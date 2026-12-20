@@ -255,6 +255,26 @@ public class EnginePackagingTests
         }
     }
 
+    [Fact]
+    public void WebTemplate_ShouldTargetTheDesktopGlTemplatesDotNet_AndHaveItsWebAssemblyPackages()
+    {
+        // A web project made for a new game links that game's code and references, so it has to be on the
+        // .NET the DesktopGL template starts games on, with the WebAssembly packages for that version.
+        var desktop = XDocument.Load(Path.Combine(FindFrbRoot(),
+            @"Templates\FlatRedBallDesktopGlMonoGameTemplate\FlatRedBallDesktopGlMonoGameTemplate\FlatRedBallDesktopGlMonoGameTemplate.csproj"));
+        var web = XDocument.Load(Path.Combine(FindFrbRoot(),
+            @"Templates\FlatRedBallWebTemplate\FlatRedBallWebTemplate\FlatRedBallWebTemplate.csproj"));
+
+        var dotNet = desktop.Descendants("TargetFramework").Single().Value;
+        web.Descendants("TargetFramework").Single().Value.ShouldBe(dotNet);
+
+        web.Descendants("ItemGroup")
+            .Where(group => ((string)group.Attribute("Condition"))?.Contains($"'{dotNet}'") == true)
+            .SelectMany(group => group.Elements("PackageReference"))
+            .Select(reference => (string)reference.Attribute("Include"))
+            .ShouldContain("Microsoft.AspNetCore.Components.WebAssembly");
+    }
+
     // KNI hotfixes add a fourth part (4.0.9001.1) to some packages only, so a release is the first three.
     private static string KniRelease(XElement packageReference) =>
         string.Join('.', ((string)packageReference.Attribute("Version")).Split('.').Take(3));
