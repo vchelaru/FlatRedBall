@@ -924,7 +924,7 @@ namespace GumPlugin.Managers
             }
 
             toRemove.Clear();
-            FillWithCodeBuildItemsToRemove(gumProject, toRemove, codeProject);
+            FillWithCodeBuildItemsToRemove(gumProject, toRemove, codeProject, GlueState.Self.CurrentGlueProjectDirectory);
             if (toRemove.Count != 0)
             {
                 foreach (var buildItem in toRemove)
@@ -932,87 +932,87 @@ namespace GumPlugin.Managers
                     codeProject.RemoveItem(buildItem);
                 }
 
+                DeleteGeneratedFilesOf(toRemove, codeProject);
+
                 wasAnythingChanged = true;
             }
             return wasAnythingChanged;
         }
-        
-        private static void FillWithCodeBuildItemsToRemove(GumProjectSave gumProject, List<ProjectItem> toRemove, VisualStudioProject project)
-        {
 
-            var allElements = gumProject.Components.OfType<ElementSave>().Concat(
+        /// <summary>
+        /// Deletes the .Generated.cs files behind the removed items. They are build output Glue writes again
+        /// for any element that still exists. The custom partials stay on disk because they hold user code.
+        /// </summary>
+        internal static void DeleteGeneratedFilesOf(IEnumerable<ProjectItem> removedItems, VisualStudioProject project)
+        {
+            foreach (var item in removedItems)
+            {
+                if (item.EvaluatedInclude.EndsWith(".generated.cs", StringComparison.OrdinalIgnoreCase))
+                {
+                    FilePath file = project.Directory + item.EvaluatedInclude;
+                    if (file.Exists())
+                    {
+                        GlueCommands.Self.TryMultipleTimes(() => System.IO.File.Delete(file.FullPath));
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Fills <paramref name="toRemove"/> with the project's GumRuntimes and Forms code items (generated
+        /// and custom) whose Gum element no longer exists in <paramref name="gumProject"/>.
+        /// </summary>
+        internal static void FillWithCodeBuildItemsToRemove(GumProjectSave gumProject, List<ProjectItem> toRemove,
+            VisualStudioProject project, string glueProjectDirectory)
+        {
+            var allElementNames = gumProject.Components.OfType<ElementSave>().Concat(
                 gumProject.StandardElements.OfType<ElementSave>()).Concat(
                 gumProject.Screens.OfType<ElementSave>())
-                .ToArray();
+                .Select(item => item.Name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            var gumRuntimeFolder = new FilePath(GlueState.Self.CurrentGlueProjectDirectory + "GumRuntimes/");
-            var formsFolder = new FilePath( GlueState.Self.CurrentGlueProjectDirectory + "Forms/");
+            var gumRuntimeFolder = new FilePath(glueProjectDirectory + "GumRuntimes/");
+            var formsFolder = new FilePath(glueProjectDirectory + "Forms/");
 
-            bool IsFormsOrGumRuntime(ProjectItem projectItem)
+            static string TrimSuffix(string value, string suffix) =>
+                value.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+                    ? value.Substring(0, value.Length - suffix.Length)
+                    : null;
+
+            // The element name a GumRuntimes or Forms file belongs to, or null if the file isn't one of them.
+            string GetElementName(FilePath file)
             {
-                return  projectItem.UnevaluatedInclude?.EndsWith("runtime.generated.cs", StringComparison.OrdinalIgnoreCase) ?? 
-                        projectItem.UnevaluatedInclude?.EndsWith("runtime.cs", StringComparison.OrdinalIgnoreCase) ??
-                        projectItem.UnevaluatedInclude?.EndsWith("forms.generated.cs", StringComparison.OrdinalIgnoreCase) ?? 
-                        projectItem.UnevaluatedInclude?.EndsWith("forms.cs", StringComparison.OrdinalIgnoreCase) ?? false;
+                if (gumRuntimeFolder.IsRootOf(file))
+                {
+                    // GumRuntimes/<ElementName>Runtime[.Generated].cs - no type folder.
+                    var relative = FileManager.MakeRelative(file.StandardizedCaseSensitive, gumRuntimeFolder.StandardizedCaseSensitive);
+                    return TrimSuffix(relative, "Runtime.Generated.cs") ?? TrimSuffix(relative, "Runtime.cs");
+                }
+                if (formsFolder.IsRootOf(file))
+                {
+                    // Forms/<Screens|Components|Standard>/<ElementName>Forms[.Generated].cs
+                    var relative = FileManager.MakeRelative(file.StandardizedCaseSensitive, formsFolder.StandardizedCaseSensitive);
+                    var firstSlash = relative.IndexOf('/');
+                    if (firstSlash < 0)
+                    {
+                        return null;
+                    }
+                    relative = relative.Substring(firstSlash + 1);
+                    return TrimSuffix(relative, "Forms.Generated.cs") ?? TrimSuffix(relative, "Forms.cs");
+                }
+                return null;
             }
 
-            var codeItemsMadeForGumObjects = project.EvaluatedItems.Where(IsFormsOrGumRuntime).ToArray();
-
-            foreach (var buildItem in codeItemsMadeForGumObjects)
+            foreach (var buildItem in project.EvaluatedItems.Where(item => item.ItemType == "Compile").ToArray())
             {
-                var includeDirectory = new FilePath( FileManager.GetDirectory(buildItem.UnevaluatedInclude));
-                    
-                bool isInGumRuntimes = gumRuntimeFolder.IsRootOf(includeDirectory);
-                bool isInForms = formsFolder.IsRootOf(includeDirectory);
+                FilePath file = project.Directory + buildItem.EvaluatedInclude;
 
-                ElementSave GetElement()
-                {
-                    // strip off forms
-                    var elementName = FileManager.RemoveExtension(buildItem.UnevaluatedInclude);
-                    if(elementName.EndsWith(".Generated"))
-                    {
-                        elementName = FileManager.RemoveExtension(elementName);
-                    }
-                    // strip off the element type:
-                    elementName = elementName.Replace("\\", "/");
+                var elementName = GetElementName(file);
 
-                    string RemoveFirstDirectory(string path)
-                    {
-                        var firstDirectory = path.Split('/')[0];
-                        return FileManager.MakeRelative(path, firstDirectory);
-                    }
-
-                    if (isInForms)
-                    {
-                        // it's going to be in forms/component type
-                        // "elementName" will end with "Forms"
-                        elementName = RemoveFirstDirectory(elementName);
-                        // and the type
-                        elementName = RemoveFirstDirectory(elementName);
-
-                        elementName = elementName.Substring(0, elementName.Length - "Forms".Length);
-                    }
-                    else if(isInGumRuntimes)
-                    {
-                        // for gum runtimes we don't include the type directory (for now?)
-                        elementName = RemoveFirstDirectory(elementName);
-                        elementName = elementName.Substring(0, elementName.Length - "Runtime".Length);
-                    }
-
-                    var foundElement = allElements.FirstOrDefault(item => item.Name == elementName);
-                    return foundElement;
-                }
-
-
-                if ( isInGumRuntimes && GetElement() == null)
+                if (!string.IsNullOrEmpty(elementName) && !allElementNames.Contains(elementName))
                 {
                     toRemove.Add(buildItem);
                 }
-                else if(isInForms && GetElement() == null)
-                {
-                    toRemove.Add(buildItem);
-                }
-
             }
         }
 
