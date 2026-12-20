@@ -118,10 +118,17 @@ public class FileWatchManagerSelfWriteTests : IDisposable
             File.WriteAllText(recorded.FullPath, "built");
             FileWatchManager.IgnoreChangesWhileUnchanged(recorded);
             File.WriteAllText(unrecorded.FullPath, "changed outside Glue");
-            // Past the watcher's 500 ms debounce.
-            await Task.Delay(1500);
-            await FileWatchManager.Flush();
-            await TaskManager.Self.WaitForAllTasksFinished();
+            // The watcher's events and its 500 ms debounce can run late on a slow CI runner, so flush until the
+            // unrecorded file's reaction shows up. Both files were written together, so the recorded one has
+            // been seen by then too.
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            do
+            {
+                await Task.Delay(250);
+                await FileWatchManager.Flush();
+                await TaskManager.Self.WaitForAllTasksFinished();
+            }
+            while (DateTime.UtcNow < deadline && !HasReaction(reactions, "Changed.txt"));
 
             reactions.ShouldNotContain(item => item.EndsWith("Built.txt"));
             reactions.ShouldContain(item => item.EndsWith("Changed.txt"));
@@ -135,6 +142,11 @@ public class FileWatchManagerSelfWriteTests : IDisposable
             GlueState.Self.CurrentMainProject = originalProject;
             FileManager.DefaultRelativeDirectory = originalRelativeDirectory;
         }
+    }
+
+    static bool HasReaction(List<string> reactions, string fileName)
+    {
+        lock (reactions) { return reactions.Exists(item => item.EndsWith(fileName)); }
     }
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
