@@ -76,79 +76,82 @@ public static class Renderer
 
     public static void ForceSetBlendOperation()
     {
-        switch (_blendOperation)
+        _graphics.GraphicsDevice.BlendState = GetBlendStateFor(_blendOperation);
+    }
+
+    // Created once and reused: a new BlendState on every blend switch is garbage with a finalizer, which shows up
+    // as GC and finalizer time every frame in games that interleave these modes. A BlendState can't be changed
+    // once it has been bound, so sharing one instance is safe.
+    static BlendState _modulateBlendState;
+    static BlendState _subtractAlphaBlendState;
+    static BlendState _modulate2XBlendState;
+
+    internal static BlendState GetBlendStateFor(BlendOperation blendOperation)
+    {
+        switch (blendOperation)
         {
             case BlendOperation.Add:
-                _graphics.GraphicsDevice.BlendState = BlendState.Additive;
-                break;
+                return BlendState.Additive;
             case BlendOperation.Regular:
-                _graphics.GraphicsDevice.BlendState = BlendState.AlphaBlend;
-                break;
+                return BlendState.AlphaBlend;
             case BlendOperation.NonPremultipliedAlpha:
-                _graphics.GraphicsDevice.BlendState = BlendState.NonPremultiplied;
-                break;
+                return BlendState.NonPremultiplied;
             case BlendOperation.Modulate:
+                if (_modulateBlendState == null)
                 {
-                    var blendState = new BlendState();
-                    blendState.AlphaSourceBlend = Blend.DestinationColor;
-                    blendState.ColorSourceBlend = Blend.DestinationColor;
-
-                    blendState.AlphaDestinationBlend = Blend.Zero;
-                    blendState.ColorDestinationBlend = Blend.InverseSourceAlpha;
-                    blendState.ColorBlendFunction = BlendFunction.Add;
-
-                    _graphics.GraphicsDevice.BlendState = blendState;
-
+                    _modulateBlendState = new BlendState
+                    {
+                        AlphaSourceBlend = Blend.DestinationColor,
+                        ColorSourceBlend = Blend.DestinationColor,
+                        AlphaDestinationBlend = Blend.Zero,
+                        ColorDestinationBlend = Blend.InverseSourceAlpha,
+                        ColorBlendFunction = BlendFunction.Add,
+                    };
                 }
-                break;
+                return _modulateBlendState;
             case BlendOperation.SubtractAlpha:
+        // Vic says 12/19/2020
+        // This took me a while to figure out, so I'll document what I learned.
+        // For alpha, the operation is:
+        // ResultAlpha = (SourceAlpha * Blend.AlphaSourceBlend) {BlendFunc} (DestinationAlpha * Blend.AlphaDestblend)
+        // where:
+        // ResultAlpha is the resulting pixel alpha after the operation occurs
+        // SourceAlpha is the alpha of the pixel on the sprite that is being drawn
+        // DestinationAlpha is the alpha of the pixel on the surface before the pixel is drawn, which is the result alpha from a previous operation
+        // In this case we want to subtract the sprite being drawn.
+        // To subtract the sprite that is being drawn, which is the SourceSprite, we need to do a ReverseSubtract
+        // so that the Source is being subtracted.
+        // We want to use Blend.One on both so that the values being used are the pixel values on source and dest.
+        // Keep in mind that since we're making a texture, we need this texture to be premultiplied, so we
+        // need to multiply the destination color by the inverse source alpha, so that if alpha is 0, we preserve the color, otherwise we
+        // darken it to premult
+                if (_subtractAlphaBlendState == null)
                 {
-                    // Vic says 12/19/2020
-                    // This took me a while to figure out, so I'll document what I learned.
-                    // For alpha, the operation is:
-                    // ResultAlpha = (SourceAlpha * Blend.AlphaSourceBlend) {BlendFunc} (DestinationAlpha * Blend.AlphaDestblend)
-                    // where:
-                    // ResultAlpha is the resulting pixel alpha after the operation occurs
-                    // SourceAlpha is the alpha of the pixel on the sprite that is being drawn
-                    // DestinationAlpha is the alpha of the pixel on the surface before the pixel is drawn, which is the result alpha from a previous operation
-                    // In this case we want to subtract the sprite being drawn.
-                    // To subtract the sprite that is being drawn, which is the SourceSprite, we need to do a ReverseSubtract
-                    // so that the Source is being subtracted.
-                    // We want to use Blend.One on both so that the values being used are the pixel values on source and dest.
-                    // Keep in mind that since we're making a texture, we need this texture to be premultiplied, so we
-                    // need to multiply the destination color by the inverse source alpha, so that if alpha is 0, we preserve the color, otherwise we
-                    // darken it to premult
-
-                    var blendState = new BlendState();
-
-                    blendState.ColorSourceBlend = Blend.Zero;
-                    blendState.ColorBlendFunction = BlendFunction.Add;
-                    blendState.ColorDestinationBlend = Blend.InverseSourceAlpha;
-
-                    blendState.AlphaSourceBlend = Blend.One;
-                    blendState.AlphaBlendFunction = BlendFunction.ReverseSubtract;
-                    blendState.AlphaDestinationBlend = Blend.One;
-
-                    _graphics.GraphicsDevice.BlendState = blendState;
+                    _subtractAlphaBlendState = new BlendState
+                    {
+                        ColorSourceBlend = Blend.Zero,
+                        ColorBlendFunction = BlendFunction.Add,
+                        ColorDestinationBlend = Blend.InverseSourceAlpha,
+                        AlphaSourceBlend = Blend.One,
+                        AlphaBlendFunction = BlendFunction.ReverseSubtract,
+                        AlphaDestinationBlend = Blend.One,
+                    };
                 }
-                break;
-
+                return _subtractAlphaBlendState;
             case BlendOperation.Modulate2X:
+                if (_modulate2XBlendState == null)
                 {
-                    var blendState = new BlendState();
-
-                    blendState.AlphaSourceBlend = Blend.DestinationColor;
-                    blendState.ColorSourceBlend = Blend.DestinationColor;
-
-                    blendState.AlphaDestinationBlend = Blend.SourceColor;
-                    blendState.ColorDestinationBlend = Blend.SourceColor;
-
-                    _graphics.GraphicsDevice.BlendState = blendState;
+                    _modulate2XBlendState = new BlendState
+                    {
+                        AlphaSourceBlend = Blend.DestinationColor,
+                        ColorSourceBlend = Blend.DestinationColor,
+                        AlphaDestinationBlend = Blend.SourceColor,
+                        ColorDestinationBlend = Blend.SourceColor,
+                    };
                 }
-                break;
-
+                return _modulate2XBlendState;
             default:
-                throw new NotImplementedException("Blend operation not implemented: " + _blendOperation);
+                throw new NotImplementedException("Blend operation not implemented: " + blendOperation);
         }
     }
 
