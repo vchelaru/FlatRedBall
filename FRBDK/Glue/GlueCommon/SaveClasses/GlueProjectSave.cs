@@ -290,6 +290,11 @@ namespace FlatRedBall.Glue.SaveClasses
             // (CS0234) instead of Glue refusing the file at edit time.
             SeqjSequenceFiles = 79,
 
+            // December 20, 2026 - Generated ContainerRuntime exposes RenderTargetRefreshMode and RefreshRenderTarget,
+            // so a render-target container can cache its baked image instead of re-rendering its children every
+            // frame. Gated because the generated code names RenderTargetRefreshMode, which older GumCore dlls lack.
+            GumContainerRenderTargetRefreshMode = 80,
+
             // Stop! If adding an entry here, modify SyntaxVersionAttribute on FlatRedBallServices
             // and LatestVersion down below
             // and update the docs
@@ -299,7 +304,7 @@ namespace FlatRedBall.Glue.SaveClasses
 
         #region Versions
 
-        public const int LatestVersion = (int)GluxVersions.SeqjSequenceFiles;
+        public const int LatestVersion = (int)GluxVersions.GumContainerRenderTargetRefreshMode;
 
         public int FileVersion { get; set; }
 
