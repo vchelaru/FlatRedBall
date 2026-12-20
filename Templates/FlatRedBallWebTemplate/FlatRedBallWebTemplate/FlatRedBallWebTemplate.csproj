@@ -72,6 +72,23 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
+	<!-- The browser can only fetch files the SDK lists as static web assets, and it makes that list
+	     before compiling. Copy content into wwwroot first so the first build serves it. -->
+	<Target Name="CopyContentToWwwroot" BeforeTargets="ResolveProjectStaticWebAssets">
+		<ItemGroup>
+			<_FrbWebContent Include="@(None)" Condition="'%(None.CopyToOutputDirectory)' != '' and '%(None.CopyToOutputDirectory)' != 'Never'" />
+			<_FrbWebContent Include="@(Content)" Condition="'%(Content.CopyToOutputDirectory)' != '' and '%(Content.CopyToOutputDirectory)' != 'Never'" />
+			<_FrbWebContent>
+				<WebPath Condition="'%(_FrbWebContent.Link)' != ''">%(_FrbWebContent.Link)</WebPath>
+				<WebPath Condition="'%(_FrbWebContent.Link)' == ''">%(_FrbWebContent.Identity)</WebPath>
+			</_FrbWebContent>
+			<_FrbWebContentToCopy Include="@(_FrbWebContent)" Condition="$([System.String]::Copy('%(_FrbWebContent.WebPath)').StartsWith('Content'))" />
+		</ItemGroup>
+		<Copy SourceFiles="@(_FrbWebContentToCopy)" DestinationFiles="@(_FrbWebContentToCopy->'wwwroot\%(WebPath)')" SkipUnchangedFiles="true" />
+		<ItemGroup>
+			<Content Include="wwwroot\Content\**" Exclude="@(Content)" />
+		</ItemGroup>
+	</Target>
 	<Target Name="PostBuild" AfterTargets="PostBuildEvent">
 		<Exec Command="set &quot;source=$(TargetDir)Content&quot;&#xD;&#xA;set &quot;destination=wwwroot\Content&quot;&#xD;&#xA;mkdir &quot;%25source%25&quot; 2&gt;nul&#xD;&#xA;xcopy /E /Y &quot;%25source%25&quot; &quot;%25destination%25&quot;" />
 	</Target>

@@ -69,6 +69,12 @@ public class WebProjectCreationSmokeTests
 
             var (exitCode, output) = RunDotnetBuild(createdSln);
             exitCode.ShouldBe(0, $"dotnet build failed for the created project:\n{output}");
+
+            // The browser can only fetch files the build lists as static web assets. The SDK makes that
+            // list before compiling, so content must be in wwwroot by then or the first build serves none.
+            var manifest = Directory.GetFiles(viewModel.FinalDirectory, "staticwebassets.build.json", SearchOption.AllDirectories);
+            manifest.ShouldNotBeEmpty();
+            File.ReadAllText(manifest[0]).ShouldContain("Content/Shader.xnb");
         }
         finally
         {
