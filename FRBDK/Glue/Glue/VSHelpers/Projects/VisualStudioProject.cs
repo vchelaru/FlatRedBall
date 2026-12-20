@@ -349,7 +349,7 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
                         buildItem.SetMetadataValue("Link", linkValue);
 
-                        LinkedDictionary.Add(linkValue, buildItem);
+                        LinkedDictionary[linkValue] = buildItem;
 
                     }
                 }
@@ -533,7 +533,7 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
                 {
                     item.SetMetadataValue("Link", nameRelativeToThisProject);
 
-                    LinkedDictionary.Add(nameRelativeToThisProject, item);
+                    LinkedDictionary[nameRelativeToThisProject] = item;
 
 
                     if (nameRelativeToThisProject.Contains("Generated"))
@@ -818,11 +818,12 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
                 {
                     mBuildItemDictionaries[buildItem.UnevaluatedInclude] = buildItem;
 
-                    var linkMetadata = buildItem.Metadata.FirstOrDefault(metadata => String.Equals(metadata.ItemType, "Link", StringComparison.OrdinalIgnoreCase));
+                    var linkMetadata = buildItem.Metadata.FirstOrDefault(metadata => String.Equals(metadata.Name, "Link", StringComparison.OrdinalIgnoreCase));
                     if(linkMetadata != null)
                     {
                         var foundLink = linkMetadata?.EvaluatedValue;
-                        LinkedDictionary.Add(foundLink, buildItem);
+                        // Assignment rather than Add: two items can carry the same Link.
+                        LinkedDictionary[foundLink] = buildItem;
                     }
 
                 }
@@ -1590,13 +1591,10 @@ namespace FlatRedBall.Glue.VSHelpers.Projects
 
                 mBuildItemDictionaries.Remove(itemName);
 
-                if(item.Metadata.Any(metadata => metadata.ItemType == "Link"))
+                var link = item.GetLink();
+                if (link != null && LinkedDictionary.TryGetValue(link, out var linkedItem) && linkedItem == item)
                 {
-                    var evaluated = item.Metadata.First(metadata => metadata.ItemType == "Link").EvaluatedValue;
-                    if(LinkedDictionary.ContainsKey(evaluated))
-                    {
-                        LinkedDictionary.Remove(evaluated);
-                    }
+                    LinkedDictionary.Remove(link);
                 }
 
                 if(reevaluateProject)
