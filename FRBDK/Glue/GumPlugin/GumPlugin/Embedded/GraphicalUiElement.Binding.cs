@@ -242,6 +242,47 @@ public class BindableGue : GraphicalUiElement
         UpdateToVmProperty(e.PropertyName);
     }
 
+    /// <summary>
+    /// Binds <paramref name="uiProperty"/> to the view model member referenced by
+    /// <paramref name="vmPropertyExpression"/>, such as <c>vm => vm.Health</c>. Prefer this over the string
+    /// overload: the expression is a compile-time reference to the member, which keeps Native AOT and trimming
+    /// from removing it. A member that is only named by a string is removed there, and the binding silently does
+    /// nothing.
+    /// </summary>
+#if NET6_0_OR_GREATER
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026",
+        Justification = "The expression references the view model member directly, which keeps it, so the string " +
+            "overload this forwards to can always find it by name.")]
+#endif
+    public void SetBinding<TVm>(string uiProperty, System.Linq.Expressions.Expression<Func<TVm, object>> vmPropertyExpression, string toStringFormat = null)
+    {
+        var body = vmPropertyExpression.Body;
+        if (body is System.Linq.Expressions.UnaryExpression { NodeType: System.Linq.Expressions.ExpressionType.Convert } convert)
+        {
+            body = convert.Operand;
+        }
+
+        if (body is not System.Linq.Expressions.MemberExpression member ||
+            member.Expression is not System.Linq.Expressions.ParameterExpression)
+        {
+            throw new ArgumentException(
+                $"The expression {vmPropertyExpression} must name one member of {typeof(TVm).Name}, such as vm => vm.Health.",
+                nameof(vmPropertyExpression));
+        }
+
+        SetBinding(uiProperty, member.Member.Name, toStringFormat);
+    }
+
+    /// <summary>
+    /// Binds <paramref name="uiProperty"/> to the view model member named <paramref name="vmProperty"/>. Under
+    /// Native AOT or trimming the member is removed unless something else references it, and the binding silently
+    /// does nothing: use <see cref="SetBinding{TVm}(string, System.Linq.Expressions.Expression{Func{TVm, object}}, string)"/>.
+    /// </summary>
+#if NET6_0_OR_GREATER
+    [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(
+        "vmProperty is found by name on the BindingContext's type, so Native AOT and trimming may remove it. " +
+        "Use the SetBinding<TVm> overload that takes an expression, such as vm => vm.Health.")]
+#endif
     public void SetBinding(string uiProperty, string vmProperty, string toStringFormat = null)
     {
         if (uiProperty == nameof(BindingContext))
