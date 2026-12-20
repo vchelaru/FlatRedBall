@@ -21,7 +21,7 @@ namespace GlueUnitTests.Projects;
 // Slow (copies a template + restores/builds), so it's tagged Category=BuildSmoke and excluded from the
 // fast unit run. `dotnet build` still needs network for the first NuGet restore, and for the Web/BlazorGL
 // template specifically also needs the `wasm-tools` workload installed (`dotnet workload install
-// wasm-tools`) since the .csproj is Microsoft.NET.Sdk.BlazorWebAssembly targeting net8.0.
+// wasm-tools`) since the .csproj is Microsoft.NET.Sdk.BlazorWebAssembly.
 [Trait("Category", "BuildSmoke")]
 public class WebProjectCreationSmokeTests
 {
