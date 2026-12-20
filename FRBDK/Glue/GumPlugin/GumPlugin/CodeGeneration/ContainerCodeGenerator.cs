@@ -49,6 +49,28 @@ public class ContainerCodeGenerator
         GenerateAlphaProperty(classBodyBlock);
         GenerateIsRenderTargetProperty(classBodyBlock);
         GenerateBlendProperty(classBodyBlock);
+
+        if (HasRenderTargetRefreshMode)
+        {
+            GenerateRenderTargetRefreshMembers(classBodyBlock);
+        }
+    }
+
+    bool HasRenderTargetRefreshMode =>
+        _glueState.CurrentGlueProject?.FileVersion >= (int)GluxVersions.GumContainerRenderTargetRefreshMode ||
+        _glueState.CurrentMainProject?.IsFrbSourceLinked() == true;
+
+    // Runtime-only: the Gum tool has no variable for these, so they come from here rather than the project's
+    // variables. Mirrors MonoGameGum's ContainerRuntime. Manual mode caches the baked render target until
+    // RefreshRenderTarget is called, instead of re-rendering the children every frame.
+    private void GenerateRenderTargetRefreshMembers(ICodeBlock classBodyBlock)
+    {
+        classBodyBlock.Property("public global::RenderingLibrary.Graphics.RenderTargetRefreshMode", "RenderTargetRefreshMode")
+            .Line("get => (mContainedObjectAsIpso as global::RenderingLibrary.Graphics.InvisibleRenderable)?.RenderTargetRefreshMode ?? global::RenderingLibrary.Graphics.RenderTargetRefreshMode.EveryFrame;")
+            .Line("set { if (mContainedObjectAsIpso is global::RenderingLibrary.Graphics.InvisibleRenderable invisibleRenderable) invisibleRenderable.RenderTargetRefreshMode = value; }");
+
+        classBodyBlock.Function("public void", "RefreshRenderTarget")
+            .Line("if (mContainedObjectAsIpso is global::RenderingLibrary.Graphics.InvisibleRenderable invisibleRenderable) global::RenderingLibrary.Graphics.RenderTargetRenderableExtensions.RefreshRenderTarget(invisibleRenderable);");
     }
 
     private void GenerateBlendProperty(ICodeBlock classBodyBlock)
