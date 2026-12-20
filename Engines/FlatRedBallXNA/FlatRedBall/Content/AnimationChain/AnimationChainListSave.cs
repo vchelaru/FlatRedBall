@@ -525,6 +525,11 @@ namespace FlatRedBall.Content.AnimationChain
             frame.OffsetEasing = null;
             frame.ColorInterpolation = null;
             frame.ColorEasing = null;
+            frame.ScaleX = 1;
+            frame.ScaleY = 1;
+            frame.SkipScaleKeyframe = false;
+            frame.ScaleInterpolation = null;
+            frame.ScaleEasing = null;
 
             while (NextProperty(ref reader, out string name))
             {
@@ -557,6 +562,11 @@ namespace FlatRedBall.Content.AnimationChain
                     case "offsetEasing": frame.OffsetEasing = ReadString(ref reader); break;
                     case "colorInterpolation": frame.ColorInterpolation = ReadString(ref reader); break;
                     case "colorEasing": frame.ColorEasing = ReadString(ref reader); break;
+                    case "scaleX": if (IsValue(ref reader)) frame.ScaleX = reader.GetSingle(); break;
+                    case "scaleY": if (IsValue(ref reader)) frame.ScaleY = reader.GetSingle(); break;
+                    case "skipScaleKeyframe": if (IsValue(ref reader)) frame.SkipScaleKeyframe = reader.GetBoolean(); break;
+                    case "scaleInterpolation": frame.ScaleInterpolation = ReadString(ref reader); break;
+                    case "scaleEasing": frame.ScaleEasing = ReadString(ref reader); break;
                     case "shapes":
                         if (reader.TokenType == JsonTokenType.StartObject)
                         {

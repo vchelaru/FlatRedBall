@@ -107,6 +107,15 @@ namespace FlatRedBall.Graphics.Animation
         /// </summary>
         public float RelativeY;
 
+        /// <summary>
+        /// Horizontal multiplier on the Sprite's texture-derived size, around its center. 1 is unscaled; negative values
+        /// mirror. Applied only to Sprites whose TextureScale is greater than 0. Does not resize the frame's shapes.
+        /// </summary>
+        public float ScaleX = 1;
+
+        /// <summary>Vertical multiplier on the Sprite's texture-derived size. See <see cref="ScaleX"/>.</summary>
+        public float ScaleY = 1;
+
 
         /// <summary>
         /// Shapes associated with this animation. This may be null, or it may contain any number of shapes which can be used
@@ -155,6 +164,16 @@ namespace FlatRedBall.Graphics.Animation
         /// ignored, and the previous color keyframe's curve spans across it. ColorOperation still applies.
         /// </summary>
         public bool SkipColorKeyframe;
+
+        /// <summary>
+        /// When true this frame is not a scale keyframe: its own ScaleX/ScaleY and its scale curve are ignored, and
+        /// the previous scale keyframe's curve spans across it.
+        /// </summary>
+        public bool SkipScaleKeyframe;
+
+        private string mScaleInterpolation;
+        private string mScaleEasing;
+        private KeyframeCurve mScaleCurve;
 
         private string mOffsetInterpolation;
         private string mOffsetEasing;
@@ -211,6 +230,32 @@ namespace FlatRedBall.Graphics.Animation
             }
         }
 
+        /// <summary>The curve type name from this frame's scale to the next scale keyframe's. See <see cref="OffsetInterpolation"/>.</summary>
+        public string ScaleInterpolation
+        {
+            get { return mScaleInterpolation; }
+            set
+            {
+                mScaleInterpolation = value;
+                mScaleCurve = KeyframeCurve.Parse(mScaleInterpolation, mScaleEasing);
+            }
+        }
+
+        /// <summary>The easing (In, Out or InOut) of the scale curve, exactly as stored in the file. Null or unrecognized means Out.</summary>
+        public string ScaleEasing
+        {
+            get { return mScaleEasing; }
+            set
+            {
+                mScaleEasing = value;
+                mScaleCurve = KeyframeCurve.Parse(mScaleInterpolation, mScaleEasing);
+            }
+        }
+
+        /// <summary>The parsed scale curve. Snap unless <see cref="ScaleInterpolation"/> names a known curve.</summary>
+        [XmlIgnore]
+        public KeyframeCurve ScaleCurve => mScaleCurve;
+
         /// <summary>The parsed offset curve. Snap unless <see cref="OffsetInterpolation"/> names a known curve.</summary>
         [XmlIgnore]
         public KeyframeCurve OffsetCurve => mOffsetCurve;
@@ -225,7 +270,8 @@ namespace FlatRedBall.Graphics.Animation
         /// </summary>
         [XmlIgnore]
         public bool HasKeyframeData =>
-            SkipOffsetKeyframe || SkipColorKeyframe || !mOffsetCurve.IsSnap || !mColorCurve.IsSnap;
+            SkipOffsetKeyframe || SkipColorKeyframe || SkipScaleKeyframe ||
+            !mOffsetCurve.IsSnap || !mColorCurve.IsSnap || !mScaleCurve.IsSnap;
 
         #endregion
 

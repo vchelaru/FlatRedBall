@@ -88,6 +88,9 @@ namespace FlatRedBall
         // sprite's internal states in derived classes.
         protected internal Texture2D mTexture;
         internal float mPixelSize;
+        // The current animation frame's (glided) ScaleX/ScaleY, multiplied onto the texture-derived size.
+        float mAnimationFrameScaleX = 1;
+        float mAnimationFrameScaleY = 1;
         bool mFlipHorizontal;
         bool mFlipVertical;
         bool mFlipDiagonal;
@@ -1657,6 +1660,9 @@ namespace FlatRedBall
 
             ApplyAnimationFrameColor(frame, applyColorChannels);
 
+            mAnimationFrameScaleX = frame.ScaleX;
+            mAnimationFrameScaleY = frame.ScaleY;
+
             foreach (var instruction in frame.Instructions)
             {
                 instruction.Execute();
@@ -1714,6 +1720,11 @@ namespace FlatRedBall
             if (color.Red.HasValue) this.Red = color.Red.Value / 255f;
             if (color.Green.HasValue) this.Green = color.Green.Value / 255f;
             if (color.Blue.HasValue) this.Blue = color.Blue.Value / 255f;
+
+            Vector2 scale = KeyframeEvaluator.EvaluateScale(chain, loop, mCurrentFrameIndex, elapsedInFrame);
+            mAnimationFrameScaleX = scale.X;
+            mAnimationFrameScaleY = scale.Y;
+            UpdateScale();
         }
 
         /// <summary>
@@ -1897,8 +1908,10 @@ namespace FlatRedBall
                 float scaleY = mTexture.Height * mPixelSize * (mVertices[2].TextureCoordinate.Y - mVertices[1].TextureCoordinate.Y);
 
                 // A diagonal flip transposes the texture region, so what was its width is now the Sprite's height.
-                mScaleX = mFlipDiagonal ? scaleY : scaleX;
-                mScaleY = mFlipDiagonal ? scaleX : scaleY;
+                // The animation frame's scale multiplies the result; the Sprite is centered, so it scales about
+                // the frame center, and a negative multiplier mirrors the quad.
+                mScaleX = (mFlipDiagonal ? scaleY : scaleX) * mAnimationFrameScaleX;
+                mScaleY = (mFlipDiagonal ? scaleX : scaleY) * mAnimationFrameScaleY;
             }
         }
 
