@@ -486,14 +486,16 @@ namespace FlatRedBall.Input
             FlickedLeft = FlickedRight = false;
             FlickedUp = FlickedDown = false;
 #if USE_TOUCH
-            this.TouchCollection = TouchPanel.GetState();
+            // Injected-only input has no touch injection, so the touch panel reads as untouched.
+            var ignoresHardware = InputManager.IsInjectedInputOnly;
+            this.TouchCollection = ignoresHardware ? new TouchCollection() : TouchPanel.GetState();
 
 			GetPositionFromTouches(this.TouchCollection);
 
             NumberOfReadGestures = 0;
             LastFrameGestures.Clear();
 
-			while ( ReadsGestures && TouchPanel.IsGestureAvailable )
+			while ( ReadsGestures && !ignoresHardware && TouchPanel.IsGestureAvailable )
 			{
 				GestureSample gesture = TouchPanel.ReadGesture();
 

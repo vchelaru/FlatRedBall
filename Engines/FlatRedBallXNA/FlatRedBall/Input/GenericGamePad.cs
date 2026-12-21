@@ -384,6 +384,20 @@ namespace FlatRedBall.Input
         internal void Update()
         {
 #if MONOGAME
+            if (InputManager.IsInjectedInputOnly)
+            {
+                // No joystick is ever at index -1, so this returns the platform's disconnected state
+                // (empty button and axis arrays) without reading hardware.
+                try
+                {
+                    Update(Joystick.GetState(-1));
+                }
+                catch
+                {
+                }
+                return;
+            }
+
             JoystickState state;
             try
             {

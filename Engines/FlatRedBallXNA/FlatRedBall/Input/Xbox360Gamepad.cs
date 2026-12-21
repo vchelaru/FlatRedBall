@@ -1,4 +1,4 @@
-#define IMPLEMENT_INTERNALS
+﻿#define IMPLEMENT_INTERNALS
 
 using System;
 using System.Collections.Generic;
@@ -121,6 +121,25 @@ public class Xbox360GamePad : IInputDevice
         DPad
     }
 
+    /// <summary>
+    /// An analog axis set through <see cref="InputManager.InjectGamepadAxis"/>.
+    /// </summary>
+    public enum Axis
+    {
+        /// <summary>Left stick horizontal. -1 = left, +1 = right.</summary>
+        LeftStickX,
+        /// <summary>Left stick vertical. -1 = down, +1 = up.</summary>
+        LeftStickY,
+        /// <summary>Right stick horizontal. -1 = left, +1 = right.</summary>
+        RightStickX,
+        /// <summary>Right stick vertical. -1 = down, +1 = up.</summary>
+        RightStickY,
+        /// <summary>Left trigger. 0 = released, 1 = fully pressed.</summary>
+        LeftTrigger,
+        /// <summary>Right trigger. 0 = released, 1 = fully pressed.</summary>
+        RightTrigger
+    }
+
 
     #endregion
 
@@ -145,6 +164,16 @@ public class Xbox360GamePad : IInputDevice
     double[] mLastRepeatRate = new double[NumberOfButtons];
 
     GamePadCapabilities mCapabilities;
+
+    // injectedOnly: the hardware pad is never read (InputManager.UseInjectedInputOnly, or any injection into this pad).
+    // injectedConnected: the injected pad reports as plugged in; any button or axis injection plugs it in.
+    bool injectedOnly;
+    bool injectedConnected;
+    Buttons injectedButtons;
+    Vector2 injectedLeftStick;
+    Vector2 injectedRightStick;
+    float injectedLeftTrigger;
+    float injectedRightTrigger;
 
     bool[] mButtonsIgnoredForThisFrame = new bool[NumberOfButtons];
     public bool[] ignoredNextPushes = new bool[NumberOfButtons];
@@ -1907,8 +1936,90 @@ public class Xbox360GamePad : IInputDevice
 
     #region Internal Methods
 
+    /// <summary>
+    /// Stops reading the hardware pad. Until something is injected, the pad reads as disconnected.
+    /// </summary>
+    internal void UseInjectedInputOnly() => injectedOnly = true;
+
+    internal bool IsInjectedInputOnly => injectedOnly;
+
+    /// <summary>
+    /// Presses or releases buttons (flags may be combined). Plugs the pad in and stops reading hardware.
+    /// </summary>
+    internal void InjectButton(Buttons button, bool down)
+    {
+        injectedOnly = true;
+        injectedConnected = true;
+        if (down) injectedButtons |= button;
+        else injectedButtons &= ~button;
+    }
+
+    /// <summary>
+    /// Sets one stick axis (-1 to 1, Y+ up) or trigger (0 to 1). Plugs the pad in and stops reading hardware.
+    /// </summary>
+    internal void InjectAxis(Axis axis, float value)
+    {
+        injectedOnly = true;
+        injectedConnected = true;
+        switch (axis)
+        {
+            case Axis.LeftStickX: injectedLeftStick.X = value; break;
+            case Axis.LeftStickY: injectedLeftStick.Y = value; break;
+            case Axis.RightStickX: injectedRightStick.X = value; break;
+            case Axis.RightStickY: injectedRightStick.Y = value; break;
+            case Axis.LeftTrigger: injectedLeftTrigger = value; break;
+            case Axis.RightTrigger: injectedRightTrigger = value; break;
+        }
+    }
+
+    /// <summary>
+    /// Plugs the pad in or unplugs it. Unplugging releases every injected button and zeroes every axis.
+    /// Stops reading hardware.
+    /// </summary>
+    internal void InjectConnected(bool isConnected)
+    {
+        injectedOnly = true;
+        injectedConnected = isConnected;
+        if (!isConnected)
+        {
+            injectedButtons = 0;
+            injectedLeftStick = Vector2.Zero;
+            injectedRightStick = Vector2.Zero;
+            injectedLeftTrigger = 0;
+            injectedRightTrigger = 0;
+        }
+    }
+
+    GamePadState GetInjectedState()
+    {
+        if (!injectedConnected)
+        {
+            // The parameterless struct constructor reports disconnected on every platform; the 4-argument
+            // constructor below reports connected.
+            return new GamePadState();
+        }
+
+        ButtonState DPad(Buttons button) => (injectedButtons & button) != 0 ? ButtonState.Pressed : ButtonState.Released;
+
+        return new GamePadState(
+            new GamePadThumbSticks(injectedLeftStick, injectedRightStick),
+            new GamePadTriggers(injectedLeftTrigger, injectedRightTrigger),
+            new GamePadButtons(injectedButtons),
+            new GamePadDPad(DPad(Buttons.DPadUp), DPad(Buttons.DPadDown), DPad(Buttons.DPadLeft), DPad(Buttons.DPadRight)));
+    }
+
+    // Test seam: hardwareState stands in for GamePad.GetState(), and is ignored once this pad is injected-only.
+    internal void UpdateFromHardware(GamePadState hardwareState) =>
+        Update(injectedOnly ? GetInjectedState() : hardwareState);
+
     internal void Update()
     {
+        if (injectedOnly)
+        {
+            UpdateFromHardware(default);
+            return;
+        }
+
         GamePadState gamepadState = new GamePadState();
 
 #if !IOS
@@ -1943,7 +2054,7 @@ public class Xbox360GamePad : IInputDevice
 #endif
 #endif
 
-        Update(gamepadState);
+        UpdateFromHardware(gamepadState);
     }
 
 

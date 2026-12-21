@@ -49,6 +49,10 @@ namespace FlatRedBall.Input
         StringBuilder textInputBuffer = new StringBuilder();
         string textInputThisFrame = "";
 
+        // Set by InputManager.UseInjectedInputOnly or by the first injected key: the hardware keyboard is no longer read.
+        bool injectedOnly;
+        readonly HashSet<Keys> injectedKeys = new HashSet<Keys>();
+
         #endregion
 
         #region Properties
@@ -467,7 +471,32 @@ namespace FlatRedBall.Input
             }
         }
 
+        /// <summary>
+        /// Presses or releases a key as if on a real keyboard. From the first call on, the hardware keyboard
+        /// is ignored and only injected keys are down. Injected keys stay down until released, and take effect
+        /// on the next InputManager.Update, where they report pushed, down and released like real keys.
+        /// </summary>
+        internal void InjectKey(Keys key, bool down)
+        {
+            injectedOnly = true;
+            if (down) injectedKeys.Add(key);
+            else injectedKeys.Remove(key);
+        }
+
+        /// <summary>
+        /// Stops reading the hardware keyboard. Until a key is injected, no key is down.
+        /// </summary>
+        internal void UseInjectedInputOnly() => injectedOnly = true;
+
+        internal bool IsInjectedInputOnly => injectedOnly;
+
         internal void Update()
+        {
+            Update(injectedOnly ? default : Microsoft.Xna.Framework.Input.Keyboard.GetState());
+        }
+
+        // Test seam: hardwareState stands in for Keyboard.GetState(), and is ignored once input is injected-only.
+        internal void Update(KeyboardState hardwareState)
         {
 #if ANDROID
 			ProcessAndroidKeys();
@@ -476,14 +505,16 @@ namespace FlatRedBall.Input
             textInputThisFrame = textInputBuffer.ToString();
             textInputBuffer.Clear();
 
+            var newState = injectedOnly ? new KeyboardState(new List<Keys>(injectedKeys).ToArray()) : hardwareState;
+
             if(wasJustCleared)
             {
                 wasJustCleared = false;
-                keyboardStateProcessor.Update(useCurrentKeyboardStateAsLast:true);
+                keyboardStateProcessor.Update(newState, useCurrentKeyboardStateAsLast:true);
             }
             else
             {
-                keyboardStateProcessor.Update();
+                keyboardStateProcessor.Update(newState, useCurrentKeyboardStateAsLast:false);
             }
 
 
