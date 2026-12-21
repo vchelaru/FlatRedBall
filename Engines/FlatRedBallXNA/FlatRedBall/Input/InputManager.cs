@@ -333,6 +333,12 @@ public static partial class InputManager
 
         InitializeGenericGamepads();
 
+        if (IsInjectedInputOnly)
+        {
+            // UseInjectedInputOnly was called before the devices existed.
+            ApplyInjectedInputOnlyToDevices();
+        }
+
 #if FNA
         InitializeFnaTextInput(windowHandle);
 #endif
@@ -504,6 +510,102 @@ public static partial class InputManager
 
         CheckControllerConnectionChange();
     }
+
+    #endregion
+
+    #region Injected Input
+
+    /// <summary>
+    /// Whether <see cref="UseInjectedInputOnly"/> has been called, so no device reads hardware.
+    /// </summary>
+    public static bool IsInjectedInputOnly { get; private set; }
+
+    /// <summary>
+    /// Stops the keyboard, mouse, touch screen and every gamepad from reading real hardware, so injected
+    /// input (<see cref="InjectKey"/>, <see cref="InjectCursor"/>, <see cref="InjectGamepadButton"/>,
+    /// <see cref="InjectGamepadAxis"/>, <see cref="InjectGamepadConnected"/>) is the only input. Use this for
+    /// automated tests and bots so the run doesn't react to the person at the machine. Until something is
+    /// injected, no key or button is down, the mouse sits at 0,0 and every gamepad reads as disconnected.
+    /// This cannot be undone. It can be called before or after FlatRedBall is initialized.
+    /// </summary>
+    /// <remarks>
+    /// Without this call, injecting into one device makes only that device ignore its hardware.
+    /// </remarks>
+    public static void UseInjectedInputOnly()
+    {
+        IsInjectedInputOnly = true;
+        ApplyInjectedInputOnlyToDevices();
+    }
+
+    static void ApplyInjectedInputOnlyToDevices()
+    {
+        mKeyboard?.UseInjectedInputOnly();
+        mMouse?.UseInjectedInputOnly();
+        if (mXbox360GamePads != null)
+        {
+            foreach (var gamePad in mXbox360GamePads)
+            {
+                gamePad.UseInjectedInputOnly();
+            }
+        }
+        // Generic gamepads and the touch screen check IsInjectedInputOnly each frame.
+    }
+
+    /// <summary>
+    /// Presses or releases a key on <see cref="Keyboard"/> as if on a real keyboard. From the first call on,
+    /// the hardware keyboard is ignored. A key stays down until released. The change takes effect on the next
+    /// frame's input update, where the key reports pushed, then down, then released, like a real key.
+    /// </summary>
+    /// <param name="key">The key to press or release.</param>
+    /// <param name="down">True to press the key, false to release it.</param>
+    public static void InjectKey(Keys key, bool down) => mKeyboard.InjectKey(key, down);
+
+    /// <summary>
+    /// Presses or releases buttons on <see cref="Xbox360GamePads"/>[<paramref name="playerIndex"/>]. From the
+    /// first injection into a pad, that pad ignores its hardware and reports as connected. Buttons stay down
+    /// until released and take effect on the next frame's input update. Use <see cref="InjectGamepadAxis"/>
+    /// for sticks and triggers.
+    /// </summary>
+    /// <param name="playerIndex">The gamepad index, 0 to 3.</param>
+    /// <param name="button">The button to press or release. Flags may be combined.</param>
+    /// <param name="down">True to press, false to release.</param>
+    public static void InjectGamepadButton(int playerIndex, Buttons button, bool down) =>
+        mXbox360GamePads[playerIndex].InjectButton(button, down);
+
+    /// <summary>
+    /// Sets a stick axis (-1 to 1, Y+ up) or trigger (0 to 1) on <see cref="Xbox360GamePads"/>[<paramref name="playerIndex"/>].
+    /// From the first injection into a pad, that pad ignores its hardware and reports as connected. The value
+    /// holds until set again and takes effect on the next frame's input update.
+    /// </summary>
+    /// <param name="playerIndex">The gamepad index, 0 to 3.</param>
+    /// <param name="axis">The stick axis or trigger to set.</param>
+    /// <param name="value">The new value.</param>
+    public static void InjectGamepadAxis(int playerIndex, Xbox360GamePad.Axis axis, float value) =>
+        mXbox360GamePads[playerIndex].InjectAxis(axis, value);
+
+    /// <summary>
+    /// Plugs in or unplugs <see cref="Xbox360GamePads"/>[<paramref name="playerIndex"/>]. Unplugging releases
+    /// every injected button and zeroes every axis. The pad ignores its hardware from then on. The change takes
+    /// effect on the next frame's input update, which raises <see cref="ControllerConnectionEvent"/> as for a
+    /// real controller.
+    /// </summary>
+    /// <param name="playerIndex">The gamepad index, 0 to 3.</param>
+    /// <param name="isConnected">True to plug the pad in, false to unplug it.</param>
+    public static void InjectGamepadConnected(int playerIndex, bool isConnected) =>
+        mXbox360GamePads[playerIndex].InjectConnected(isConnected);
+
+    /// <summary>
+    /// Sets the <see cref="Mouse"/> position in window pixels and its left (primary) and right (secondary)
+    /// buttons. From the first call on, the hardware mouse is ignored. The values hold until injected again
+    /// and take effect on the next frame's input update, so the mouse, the GUI cursor and Gum UI see them as
+    /// real mouse input. The scroll wheel does not change.
+    /// </summary>
+    /// <param name="screenX">The X position in pixels from the left of the window.</param>
+    /// <param name="screenY">The Y position in pixels from the top of the window.</param>
+    /// <param name="primary">Whether the left button is down.</param>
+    /// <param name="secondary">Whether the right button is down.</param>
+    public static void InjectCursor(int screenX, int screenY, bool primary, bool secondary) =>
+        mMouse.Inject(screenX, screenY, primary, secondary);
 
     #endregion
 }

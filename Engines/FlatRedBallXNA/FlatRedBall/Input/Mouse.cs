@@ -78,6 +78,14 @@ namespace FlatRedBall.Input
 
         bool mWasJustCleared = false;
 
+        // Set by InputManager.UseInjectedInputOnly or by the first injection: the hardware mouse is no longer read
+        // and the mouse reports these values instead. They persist across frames until injected again.
+        bool injectedOnly;
+        int injectedX;
+        int injectedY;
+        ButtonState injectedLeft = ButtonState.Released;
+        ButtonState injectedRight = ButtonState.Released;
+
         #endregion
 
         #region Properties
@@ -840,7 +848,35 @@ namespace FlatRedBall.Input
         #region Internal Methods
 
 
+        /// <summary>
+        /// Sets the mouse position (in window pixels) and the left (primary) and right (secondary) button state.
+        /// From the first call on, the hardware mouse is ignored. The values persist until injected again and
+        /// take effect on the next InputManager.Update.
+        /// </summary>
+        internal void Inject(int screenX, int screenY, bool primary, bool secondary)
+        {
+            injectedOnly = true;
+            injectedX = screenX;
+            injectedY = screenY;
+            injectedLeft = primary ? ButtonState.Pressed : ButtonState.Released;
+            injectedRight = secondary ? ButtonState.Pressed : ButtonState.Released;
+        }
+
+        /// <summary>
+        /// Stops reading the hardware mouse. Until something is injected, the mouse sits at 0,0 with no buttons down.
+        /// </summary>
+        internal void UseInjectedInputOnly() => injectedOnly = true;
+
+        internal bool IsInjectedInputOnly => injectedOnly;
+
         internal void Update(float secondDifference, double currentTime)
+        {
+            Update(secondDifference, currentTime,
+                injectedOnly ? default : Microsoft.Xna.Framework.Input.Mouse.GetState());
+        }
+
+        // Test seam: hardwareState stands in for Mouse.GetState(), and is ignored once input is injected-only.
+        internal void Update(float secondDifference, double currentTime, MouseState hardwareState)
         {
 
             mLastFrameMouseState = mMouseState;
@@ -851,7 +887,7 @@ namespace FlatRedBall.Input
             mThisFrameRepositionX = 0;
             mThisFrameRepositionY = 0;
 
-            XnaSpecificUpdateLogic(secondDifference, currentTime);
+            XnaSpecificUpdateLogic(secondDifference, currentTime, hardwareState);
             //if (mClearUntilNextClick)
             //{
             //    if (ButtonReleased(MouseButtons.LeftButton))
@@ -881,11 +917,15 @@ namespace FlatRedBall.Input
             }
         }
 
-        private void XnaSpecificUpdateLogic(float secondDifference, double currentTime)
+        private void XnaSpecificUpdateLogic(float secondDifference, double currentTime, MouseState hardwareState)
         {
             mLastWheel = mMouseState.ScrollWheelValue;
 
-            mMouseState = Microsoft.Xna.Framework.Input.Mouse.GetState();
+            mMouseState = injectedOnly
+                // Hold the wheel at its last value so injection never reports a scroll.
+                ? new MouseState(injectedX, injectedY, mMouseState.ScrollWheelValue,
+                    injectedLeft, ButtonState.Released, injectedRight, ButtonState.Released, ButtonState.Released)
+                : hardwareState;
             if(MouseState.LeftButton == ButtonState.Pressed)
             {
                 int m = 3;

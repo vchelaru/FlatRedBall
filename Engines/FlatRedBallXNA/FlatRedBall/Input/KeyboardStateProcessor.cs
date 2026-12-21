@@ -61,16 +61,22 @@ namespace FlatRedBall.Input
 
         public void Update(bool useCurrentKeyboardStateAsLast = false)
         {
+            Update(Microsoft.Xna.Framework.Input.Keyboard.GetState(), useCurrentKeyboardStateAsLast);
+        }
+
+        // Same as Update(bool), but with the new state supplied (hardware or injected) instead of read from the keyboard.
+        internal void Update(KeyboardState newState, bool useCurrentKeyboardStateAsLast)
+        {
             if(useCurrentKeyboardStateAsLast)
             {
                 // this prevents pushes from happening
-                mKeyboardState = Microsoft.Xna.Framework.Input.Keyboard.GetState();
+                mKeyboardState = newState;
                 mLastFrameKeyboardState = mKeyboardState;
             }
             else
             {
                 mLastFrameKeyboardState = mKeyboardState;
-                mKeyboardState = Microsoft.Xna.Framework.Input.Keyboard.GetState();
+                mKeyboardState = newState;
             }
         }
 
