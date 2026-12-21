@@ -54,11 +54,14 @@ namespace OfficialPlugins.CollisionPlugin.Managers
             // want any reflected values to be shown in the
             // variables tab, so we'll just put one of the mor
             // harmless values here:
+            // It's hidden because the Collision tab's IsCollisionActive checkbox already
+            // controls this. Projects that set it as a variable still generate it.
             toReturn.VariableDefinitions.Add(new VariableDefinition
             {
                 Name = nameof(FlatRedBall.Math.Collision.CollisionRelationship.IsActive),
                 Type = "bool",
                 DefaultValue = "true",
+                IsVariableVisibleInEditor = (_, _) => false,
             });
 
             toReturn.ConstructorFunc = (element, namedObjectSave, referencedFileSave) =>
