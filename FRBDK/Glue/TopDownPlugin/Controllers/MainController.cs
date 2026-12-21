@@ -2,6 +2,7 @@
 using FlatRedBall.Glue.IO;
 using FlatRedBall.Glue.Managers;
 using FlatRedBall.Glue.Plugins;
+using FlatRedBall.Glue.Plugins.CodeGenerators;
 using FlatRedBall.Glue.Plugins.ExportedImplementations;
 using FlatRedBall.Glue.SaveClasses;
 using FlatRedBall.IO;
@@ -241,21 +242,22 @@ namespace TopDownPlugin.Controllers
 
             if (!areAnyEntitiesTopDown)
             {
-                FilePath absoluteAiFile =
-                    GlueState.Self.CurrentGlueProjectDirectory +
-                    AiCodeGenerator.Self.RelativeFile;
+                // These use members of DataTypes.TopDownValues (MaxSpeed, Name...), which the custom class only
+                // has while some top-down entity's csv feeds it, so they stop compiling once the last one goes.
+                // Interfaces and Enums only need the type itself, which stays in the project as a custom class.
+                FullFileCodeGenerator[] generatorsNeedingTopDownValuesMembers =
+                {
+                    AiCodeGenerator.Self,
+                    AiTargetLogicCodeGenerator.Self,
+                    TopDownAnimationControllerGenerator.Self
+                };
 
-                TaskManager.Self.Add(() => GlueCommands.Self.ProjectCommands.RemoveFromProjects(absoluteAiFile),
-                    "Removing " + AiCodeGenerator.Self.RelativeFile);
-
-                FilePath absoluteLogicFile =
-                    GlueState.Self.CurrentGlueProjectDirectory +
-                    AiTargetLogicCodeGenerator.Self.RelativeFile;
-
-                TaskManager.Self.Add(() => GlueCommands.Self.ProjectCommands.RemoveFromProjects(absoluteLogicFile),
-                    "Removing " + AiTargetLogicCodeGenerator.Self.RelativeFile);
-
-                // todo - probably need to remove all the other files that are created for top down
+                foreach (var generator in generatorsNeedingTopDownValuesMembers)
+                {
+                    var file = generator.FileLocation;
+                    TaskManager.Self.Add(() => GlueCommands.Self.ProjectCommands.RemoveFromProjects(file),
+                        "Removing " + generator.RelativeFile);
+                }
             }
         }
 
