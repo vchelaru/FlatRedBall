@@ -176,4 +176,21 @@ public class UpdateReactorTests
         plan.ElementsToReplace.Count.ShouldBe(1);
         plan.TopLevelPropertiesChanged.ShouldBe(new[] { "StartUpScreen" });
     }
+
+    [Fact]
+    public void MissingSourceObjectMessage_ShouldNameTheObjectByInstanceName()
+    {
+        var namedObject = new NamedObjectSave
+        {
+            InstanceName = "EnemySprite",
+            SourceType = SourceType.File,
+            SourceFile = "Entities/Enemy/Scene.scnx",
+            HasPublicProperty = true
+        };
+
+        var message = UpdateReactor.GetMissingSourceObjectMessage(namedObject, "Sprite1");
+
+        message.ShouldContain("The object EnemySprite references an object Sprite1");
+        message.ShouldNotContain("mEnemySprite");
+    }
 }

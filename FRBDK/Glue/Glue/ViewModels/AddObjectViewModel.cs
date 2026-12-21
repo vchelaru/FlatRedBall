@@ -578,12 +578,12 @@ namespace FlatRedBall.Glue.ViewModels
 
                     toReturn.Reason = String.Format(
                         "Items in this list will already have their Activity called if added to {0}. This will result in Activity being called twice causing errors.",
-                        firstBaseType.FieldName);
+                        firstBaseType.InstanceName);
                 }
                 else if(thisType != null)
                 {
                     toReturn.ShouldCallActivity = false;
-                    toReturn.Reason = String.Format("Items in this list will already have their activity called by {0}.", thisType.FieldName);
+                    toReturn.Reason = String.Format("Items in this list will already have their activity called by {0}.", thisType.InstanceName);
                 }
 
             }

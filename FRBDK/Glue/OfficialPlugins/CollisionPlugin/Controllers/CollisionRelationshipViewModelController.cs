@@ -455,7 +455,7 @@ namespace OfficialPlugins.CollisionPlugin.Controllers
                         if (item.Properties.GetValue<string>(property) == oldName)
                         {
                             item.Properties.SetValue(property, newName);
-                            GlueCommands.Self.PrintOutput($"Renaming {item.FieldName}.{oldName} to {item.FieldName}.{newName}");
+                            GlueCommands.Self.PrintOutput($"Renaming {item.InstanceName}.{oldName} to {item.InstanceName}.{newName}");
                             changedThis = true;
                         }
                     }
