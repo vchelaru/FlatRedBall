@@ -649,6 +649,11 @@ namespace FlatRedBall.Glue.IO
             }
         }
 
+        internal static string GetMissingSourceObjectMessage(NamedObjectSave namedObjectSave, string objectToFind) =>
+            string.Format(
+                "The object {0} references an object {1} in the file {2}.  This object no longer exists, so the object {0} will have its reference set to NONE.",
+                namedObjectSave.InstanceName, objectToFind, namedObjectSave.SourceFile);
+
         private static void CheckForBrokenReferencesToObjectsInFile(string changedFile)
         {
             bool shouldSave = false;
@@ -683,9 +688,7 @@ namespace FlatRedBall.Glue.IO
                             if (!namedObjects.Contains(objectToFind))
                             {
                                 FlatRedBall.Glue.Controls.DialogService.ShowMessage(
-                                    string.Format(
-                                    "The object {0} references an object {1} in the file {2}.  This object no longer exists, so the object {0} will have its reference set to NONE.",
-                                    namedObjectSave.FieldName, objectToFind, namedObjectSave.SourceFile));
+                                    GetMissingSourceObjectMessage(namedObjectSave, objectToFind));
 
                                 namedObjectSave.SourceName = "<NONE>";
                                 shouldGenerateEntityCode = true;
