@@ -209,7 +209,7 @@ public class DeleteCommandTests
         var (exitCode, output) = Run("delete", project.Root, "--element", "GameScreen", "--file", "GlobalContent/Shared.png", "--json");
 
         exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
-        File.ReadAllText(Csproj(project)).ShouldContain("Shared.xnb", Case.Sensitive);
+        File.ReadAllText(Csproj(project)).ShouldContain("Shared.xnb", Case.Sensitive, output);
     }
 
     [StaFact]
