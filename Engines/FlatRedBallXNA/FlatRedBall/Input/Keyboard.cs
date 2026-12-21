@@ -45,11 +45,25 @@ namespace FlatRedBall.Input
 
         Dictionary<Keys, KeyReference> cachedKeys = new Dictionary<Keys, KeyReference>();
 
+        // Characters from the platform's text-input event (FNA's TextInputEXT), collected between frames.
+        StringBuilder textInputBuffer = new StringBuilder();
+        string textInputThisFrame = "";
+
         #endregion
 
         #region Properties
 
         public bool AutomaticallyPushEventsToInputReceiver { get; set; } = true;
+
+        /// <summary>
+        /// When true, GetStringTyped returns the characters passed to ReceiveTextInput instead of mapping pressed
+        /// keys to characters, so typed text follows the OS keyboard layout and IME. True on FNA, which feeds it
+        /// from TextInputEXT.
+        /// </summary>
+        internal bool UsesTextInputEvents { get; set; }
+#if FNA
+            = true;
+#endif
 
         public bool IsShiftDown => KeyDown(Keys.LeftShift) || KeyDown(Keys.RightShift);
         public bool IsCtrlDown => KeyDown(Keys.LeftControl) || KeyDown(Keys.RightControl);
@@ -239,6 +253,10 @@ namespace FlatRedBall.Input
 #if ANDROID
             return processedString;
 #else
+            if (UsesTextInputEvents)
+            {
+                return textInputThisFrame;
+            }
 
             string returnString = "";
 
@@ -436,11 +454,27 @@ namespace FlatRedBall.Input
 
         #region Internal Methods
 
+        /// <summary>
+        /// Queues a character from the platform's text-input event. It is returned by GetStringTyped
+        /// after the next Update. Control characters are dropped because receivers get those keys
+        /// through HandleKeyDown.
+        /// </summary>
+        internal void ReceiveTextInput(char character)
+        {
+            if (!char.IsControl(character))
+            {
+                textInputBuffer.Append(character);
+            }
+        }
+
         internal void Update()
         {
 #if ANDROID
 			ProcessAndroidKeys();
 #endif
+
+            textInputThisFrame = textInputBuffer.ToString();
+            textInputBuffer.Clear();
 
             if(wasJustCleared)
             {
