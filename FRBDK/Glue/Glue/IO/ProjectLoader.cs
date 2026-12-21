@@ -249,6 +249,9 @@ namespace FlatRedBall.Glue.IO
 
 
                 FileWatchManager.UpdateToProjectDirectory();
+                // A change queued before the load (an external edit of the .csproj, say) would otherwise be
+                // flushed at the end of it and reload the project a second time.
+                FileWatchManager.DiscardPendingChanges();
                 FileManager.RelativeDirectory = FileManager.GetDirectory(projectFileName);
                 // this will make other threads work properly:
                 FileManager.DefaultRelativeDirectory = FileManager.RelativeDirectory;

@@ -74,6 +74,11 @@ jobs:
     - name: Build the MonoGame.Extended particle sample
       run: dotnet build 'FlatRedBall\Samples\MonoGameExtendedParticles\MonoGameExtendedParticles.sln' -c Debug
 
+    # New web games are copied from this template, including its hand-written Pages\Index.razor.cs
+    # game loop, so a compile break there would ship in every new project.
+    - name: Build the web template
+      run: dotnet build 'FlatRedBall\Templates\FlatRedBallWebTemplate\FlatRedBallWebTemplate.sln' -c Release
+
   # Split out of `test`, where it was about 7 of that job's 14 minutes and ran in series with everything
   # else. Its own runner costs a duplicate Checkout/Install .NET/Build, which is less than the wall clock
   # it frees.

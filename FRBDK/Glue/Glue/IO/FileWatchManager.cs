@@ -269,6 +269,12 @@ namespace FlatRedBall.Glue.IO
 
         #region Flush Files
 
+        /// <summary>
+        /// Drops changes queued before a project load. The load reads every file from disk, so reacting to them
+        /// afterwards only reloads the project again.
+        /// </summary>
+        public static void DiscardPendingChanges() => filesWaitingToBeFlushed?.Clear();
+
         public static void FlushAndClearIgnores()
         {
             _ = Flush();
