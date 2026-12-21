@@ -39,7 +39,8 @@ of its type, lists of it, collision relationships, variables of its type and the
 Hand-written code elsewhere that names the old class is not changed.
 
 --element with --object renames an object in that element. Variables and events that use the object,
-objects on it (for a Layer) and the copies in derived elements follow. Hand-written code is not changed.
+objects on it (for a Layer), collision relationships that use it (auto-named ones are renamed to match) and
+the copies in derived elements follow. Hand-written code is not changed.
 
 --file renames a file the element (or Global Content, with --global) references, and the file on disk.
 <new name> may leave out the extension to keep the old one; the file stays in its folder.
@@ -285,15 +286,21 @@ entity the rename changed, by name after the rename.",
                 .Select(derived => $"object {derived.Name}.{oldName}"));
         }
 
-        var before = SerializeElements();
-        // The rename tells the user about each variable and event it repoints; those are reported in "edit".
-        using (new CliDialogs(takeMessage: text =>
-            text.StartsWith("Changing the variable ", StringComparison.Ordinal) ||
-            text.StartsWith("Changing the Event ", StringComparison.Ordinal)))
+        // What the collision plugin points at the new name, here and in derived elements; listed by name before
+        // auto-naming renames them.
+        foreach (var container in new[] { element }.Concat(ObjectFinder.Self.GetAllElementsThatInheritFrom(element)))
         {
-            await GlueCommands.Self.GluxCommands.RenameNamedObjectSave(nos, newName, performSaveAndGenerateCode: true, updateUi: false);
-            await TaskManager.Self.WaitForAllTasksFinished();
+            updated.AddRange(container.AllNamedObjects
+                .Where(item => item.Properties.GetValue<string>("FirstCollisionName") == oldName ||
+                               item.Properties.GetValue<string>("SecondCollisionName") == oldName)
+                .Select(item => $"collision relationship {container.Name}.{item.InstanceName}"));
         }
+
+        var before = SerializeElements();
+        // The variables and events the rename repoints are reported in "edit"; the runner keeps Glue's notices
+        // about them from failing the run.
+        await GlueCommands.Self.GluxCommands.RenameNamedObjectSave(nos, newName, performSaveAndGenerateCode: true, updateUi: false);
+        await TaskManager.Self.WaitForAllTasksFinished();
 
         if (nos.InstanceName != newName)
         {

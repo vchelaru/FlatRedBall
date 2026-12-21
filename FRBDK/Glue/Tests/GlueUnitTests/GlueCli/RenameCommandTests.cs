@@ -70,6 +70,61 @@ public class RenameCommandTests
     }
 
     [StaFact]
+    public void Rename_ShouldRepointAndAutoNameTheCollisionRelationships_WhenRenamingAListTheyUse()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+
+        var (exitCode, output) = Run("rename", project.Root, "--element", "GameScreen", "--object", "PuckList",
+            "--to", "DiscList", "--json");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        Parse(output).DialogMessages.ShouldBeEmpty(output);
+        EditList(Parse(output), "updatedReferences").ShouldBe(new[]
+        {
+            "collision relationship Screens\\GameScreen.PlayerBallVsPuck",
+            "collision relationship Screens\\GameScreen.PuckVsWalls",
+            "collision relationship Screens\\GameScreen.PuckVsGoal",
+        });
+
+        var screen = ReadJson(project, "Screens", "GameScreen.glsj");
+        // Auto-naming follows the list: PuckVsGoal becomes DiscVsGoal, and its event follows that rename.
+        CollisionNames(FindObject(screen, "PlayerBallVsDisc")).ShouldBe(("PlayerBallList", "DiscList"));
+        CollisionNames(FindObject(screen, "DiscVsWalls")).ShouldBe(("DiscList", "Walls"));
+        CollisionNames(FindObject(screen, "DiscVsGoal")).ShouldBe(("DiscList", "GoalList"));
+        screen.GetProperty("Events").EnumerateArray().Single().GetProperty("SourceObject").GetString().ShouldBe("DiscVsGoal");
+
+        var generated = File.ReadAllText(Path.Combine(project.Root, "Beefball", "Screens", "GameScreen.Generated.cs"));
+        generated.ShouldContain("CreateRelationship(DiscList, GoalList)", Case.Sensitive);
+        generated.ShouldNotContain("PuckList", Case.Sensitive);
+    }
+
+    [StaFact]
+    public void Rename_ShouldRepointCollisionRelationshipsInDerivedScreens_WhenRenamingAnExposedList()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+
+        var (exitCode, output) = RunWithStdin(
+@"set-property --element GameScreen --object PuckList --property ExposedInDerived --value true
+add-screen --name Level1 --base GameScreen
+add-collision-relationship --element Level1 --first PuckList --second PlayerBallList --name PuckHitsPlayers --in-derived-screen
+rename --element GameScreen --object PuckList --to DiscList
+", "batch", project.Root, "--stdin", "--json");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        var level = ReadJson(project, "Screens", "Level1.glsj");
+        CollisionNames(FindObject(level, "PuckHitsPlayers")).ShouldBe(("DiscList", "PlayerBallList"));
+    }
+
+    static (string? first, string? second) CollisionNames(JsonElement relationship)
+    {
+        string? Value(string name) => relationship.GetProperty("Properties").EnumerateArray()
+            .SingleOrDefault(item => item.GetProperty("Name").GetString() == name) is { ValueKind: JsonValueKind.Object } property
+            ? property.GetProperty("Value").GetString()
+            : null;
+        return (Value("FirstCollisionName"), Value("SecondCollisionName"));
+    }
+
+    [StaFact]
     public void Rename_ShouldRenameAnEntity_ItsFilesAndTheObjectsThatUseIt_AndTheProjectShouldBuild()
     {
         using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");

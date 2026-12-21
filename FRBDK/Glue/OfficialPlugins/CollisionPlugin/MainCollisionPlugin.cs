@@ -123,8 +123,6 @@ namespace OfficialPlugins.CollisionPlugin
 
             this.GetEventSignatureArgs += GetEventSignatureAndArgs;
 
-            this.ReactToChangedPropertyHandler += CollisionRelationshipViewModelController.HandleGlueObjectPropertyChanged;
-
             this.ReactToNamedObjectChangedValue += HandleNamedObjectChangedValue;
 
             this.AdjustEntityProperties += StackableEntityManager.Self.HandleEntityProperties;
@@ -215,6 +213,11 @@ namespace OfficialPlugins.CollisionPlugin
 
         private void HandleNamedObjectChangedValue(string changedMember, object oldValue, NamedObjectSave namedObject)
         {
+            if (changedMember == nameof(NamedObjectSave.InstanceName))
+            {
+                CollisionRelationshipViewModelController.HandleNamedObjectRenamed(namedObject, (string)oldValue);
+            }
+
             if (CollisionRelationshipViewModelController.CanChangeAffectRelationshipErrors(changedMember, namedObject))
             {
                 // Scoped to just this plugin's own CollisionErrorReporter (a single, cheap relationship

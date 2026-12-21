@@ -36,6 +36,13 @@ public static class GlueCliRunner
     public const int ExitErrors = 1;
     public const int ExitUsageOrLoadFailure = 2;
 
+    /// <summary>
+    /// Messages a rename shows for each variable or event it points at the new name
+    /// (NamedObjectSetVariableLogic.ReactToNamedObjectChangedInstanceName). Any command that renames an object
+    /// directly or through a plugin (collision auto-naming) can cause them, so they never fail a run.
+    /// </summary>
+    static readonly string[] ReferenceUpdateNotices = { "Changing the variable ", "Changing the Event " };
+
     public static readonly IReadOnlyList<CliCommand> Commands = new[]
     {
         CheckCommand.Definition,
@@ -266,6 +273,12 @@ public static class GlueCliRunner
         var dialogMessages = new List<string>();
         void ReportMessage(string message)
         {
+            // Glue's notice that it repointed a reference to a renamed object reports a change it made, not a problem.
+            if (ReferenceUpdateNotices.Any(prefix => message.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                stderr.WriteLine("[info] " + message);
+                return;
+            }
             lock (dialogMessages) { dialogMessages.Add(message); }
             stderr.WriteLine("[dialog] " + message);
         }
