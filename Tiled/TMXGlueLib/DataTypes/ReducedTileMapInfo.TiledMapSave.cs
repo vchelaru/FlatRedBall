@@ -171,15 +171,7 @@ namespace TMXGlueLib.DataTypes
                         }
                         else if (referenceType == FileReferenceType.Absolute)
                         {
-                            if (!string.IsNullOrEmpty(tileSet.SourceDirectory) && tileSet.SourceDirectory != ".")
-                            {
-                                directory += tileSet.SourceDirectory;
-
-                                directory = FlatRedBall.IO.FileManager.RemoveDotDotSlash(directory);
-
-                            }
-
-                            texture = FlatRedBall.IO.FileManager.RemoveDotDotSlash(directory + tileSet.Images[0].Source);
+                            texture = FlatRedBall.IO.FileManager.RemoveDotDotSlash(tileSet.GetImageFilePath(directory));
 
                         }
                         else
@@ -192,8 +184,8 @@ namespace TMXGlueLib.DataTypes
                 {
                     if (!string.IsNullOrEmpty(mapImageLayer.ImageObject?.Source))
                     {
-                        directory = tmxDirectory;
-                        texture = FlatRedBall.IO.FileManager.RemoveDotDotSlash(directory + mapImageLayer.ImageObject.Source);
+                        texture = FlatRedBall.IO.FileManager.RemoveDotDotSlash(
+                            Tileset.CombineWithDirectory(tmxDirectory, mapImageLayer.ImageObject.Source));
                     }
                 }
 

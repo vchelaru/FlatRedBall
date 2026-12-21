@@ -114,6 +114,46 @@ namespace TMXGlueLib
             }
         }
 
+        /// <summary>
+        /// Combines a directory with a file path read from a .tmx or .tsx. Tiled usually writes these relative
+        /// to the referencing file, but they can be absolute, in which case the directory is ignored.
+        /// </summary>
+        public static string CombineWithDirectory(string directory, string filePath)
+        {
+            return FileManager.IsRelative(filePath) ? directory + filePath : filePath;
+        }
+
+        /// <summary>
+        /// The path of this tileset's .tsx, given the directory of the .tmx referencing it. Null if the tileset is embedded.
+        /// </summary>
+        public string GetSourceFilePath(string tmxDirectory)
+        {
+            return IsShared ? CombineWithDirectory(tmxDirectory, Source) : null;
+        }
+
+        /// <summary>
+        /// The directory this tileset's image sources are relative to: the .tsx's directory for a shared tileset,
+        /// otherwise the .tmx's directory.
+        /// </summary>
+        public string GetImageDirectory(string tmxDirectory)
+        {
+            if (!IsShared)
+            {
+                return tmxDirectory;
+            }
+            var sourceFile = GetSourceFilePath(tmxDirectory);
+            var lastSlash = System.Math.Max(sourceFile.LastIndexOf('/'), sourceFile.LastIndexOf('\\'));
+            return lastSlash == -1 ? "" : sourceFile.Substring(0, lastSlash + 1);
+        }
+
+        /// <summary>
+        /// The path of this tileset's first image, given the directory of the .tmx referencing it.
+        /// </summary>
+        public string GetImageFilePath(string tmxDirectory)
+        {
+            return CombineWithDirectory(GetImageDirectory(tmxDirectory), Images[0].Source);
+        }
+
 
         /// <remarks/>
         [XmlElement("tileoffset")]
