@@ -530,7 +530,7 @@ namespace FlatRedBall.TileGraphics
             // add image layers
             foreach (var imageLayer in tms.ImageLayers)
             {
-                var imageLayerFile = tmxDirectory + imageLayer.ImageObject.Source;
+                var imageLayerFile = TMXGlueLib.Tileset.CombineWithDirectory(tmxDirectory, imageLayer.ImageObject.Source);
                 var texture = FlatRedBallServices.Load<Microsoft.Xna.Framework.Graphics.Texture2D>(imageLayerFile);
 
                 var newSprite = new Sprite
@@ -557,12 +557,7 @@ namespace FlatRedBall.TileGraphics
             foreach (var tileset in tms.Tilesets)
             {
 
-                string tilesetImageFile = tmxDirectory + tileset.Images[0].Source;
-
-                if (tileset.SourceDirectory != ".")
-                {
-                    tilesetImageFile = tmxDirectory + tileset.SourceDirectory + tileset.Images[0].Source;
-                }
+                string tilesetImageFile = tileset.GetImageFilePath(tmxDirectory);
 
                 var texture = FlatRedBallServices.Load<Microsoft.Xna.Framework.Graphics.Texture2D>(tilesetImageFile, contentManager);
 

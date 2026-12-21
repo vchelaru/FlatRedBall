@@ -98,7 +98,7 @@ namespace TileGraphicsPlugin.Managers
             {
                 var image = external.Images[0];
 
-                string fileName = directory + image.Source;
+                string fileName = Tileset.CombineWithDirectory(directory, image.Source);
 
                 referencedFiles.Add(fileName);
             }
@@ -145,7 +145,7 @@ namespace TileGraphicsPlugin.Managers
                     string directory = FileManager.GetDirectory(standardFileName);
                     for (int i = 0; i < referencedFiles.Count; i++)
                     {
-                        referencedFiles[i] = directory + referencedFiles[i];
+                        referencedFiles[i] = Tileset.CombineWithDirectory(directory, referencedFiles[i]);
                     }
 
                     listToFill.AddRange(referencedFiles.Select(item =>new FilePath(item)));
@@ -226,7 +226,7 @@ namespace TileGraphicsPlugin.Managers
                 foreach (var tileset in pair.TiledMapSave.Tilesets.Where(item => !string.IsNullOrEmpty(item.Source)))
                 {
                     string tmxDirectory = FileManager.GetDirectory(pair.TiledMapSave.FileName);
-                    string absoluteSource = tmxDirectory + tileset.Source;
+                    string absoluteSource = tileset.GetSourceFilePath(tmxDirectory);
 
                     absoluteSource = FileManager.RemoveDotDotSlash(absoluteSource);
 
@@ -250,21 +250,13 @@ namespace TileGraphicsPlugin.Managers
                 bool foundAny = false;
                 foreach (var tileset in pair.TiledMapSave.Tilesets)
                 {
-                    string relativeDirectoryForImage = FileManager.GetDirectory(pair.TiledMapSave.FileName);
-                    if (!string.IsNullOrEmpty(tileset.Source))
-                    {
-                        string absoluteSource = relativeDirectoryForImage + tileset.Source;
-
-                        absoluteSource = FileManager.RemoveDotDotSlash(absoluteSource);
-
-                        relativeDirectoryForImage = FileManager.GetDirectory(absoluteSource);
-                    }
+                    string relativeDirectoryForImage = tileset.GetImageDirectory(FileManager.GetDirectory(pair.TiledMapSave.FileName));
 
                     if(tileset.Images != null)
                     {
                         foreach(var image in tileset.Images)
                         {
-                            FilePath absoluteImage = relativeDirectoryForImage + image.Source;
+                            FilePath absoluteImage = Tileset.CombineWithDirectory(relativeDirectoryForImage, image.Source);
 
                             if(pngFilePath == absoluteImage)
                             {

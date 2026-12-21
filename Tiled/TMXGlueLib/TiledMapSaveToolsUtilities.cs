@@ -23,14 +23,10 @@ namespace TMXGlueLib
         {
             foreach (var tileset in tiledMapSave.Tilesets)
             {
+                var imageDirectory = tileset.GetImageDirectory(directory);
                 foreach (var image in tileset.Images)
                 {
-                    string absolutePath = image.Source;
-
-                    if (FileManager.IsRelative(absolutePath))
-                    {
-                        absolutePath = directory + absolutePath;
-                    }
+                    string absolutePath = Tileset.CombineWithDirectory(imageDirectory, image.Source);
 
                     if (System.IO.File.Exists(absolutePath))
                     {

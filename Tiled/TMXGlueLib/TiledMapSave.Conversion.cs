@@ -936,15 +936,7 @@ namespace TMXGlueLib
             {
                 string directory = FileManager.GetDirectory(this.FileName);
 
-                if (!string.IsNullOrEmpty(tileSet.SourceDirectory) && tileSet.SourceDirectory != ".")
-                {
-                    directory += tileSet.SourceDirectory;
-
-                    directory = FileManager.RemoveDotDotSlash(directory);
-
-                }
-
-                sprite.Texture = FileManager.RemoveDotDotSlash(directory + tileSet.Images[0].Source);
+                sprite.Texture = FileManager.RemoveDotDotSlash(tileSet.GetImageFilePath(directory));
 
             }
             else
@@ -1043,15 +1035,7 @@ namespace TMXGlueLib
             {
                 string directory = FileManager.GetDirectory(this.FileName);
 
-                if (!string.IsNullOrEmpty(tileSet.SourceDirectory) && tileSet.SourceDirectory != ".")
-                {
-                    directory += tileSet.SourceDirectory;
-
-                    directory = FileManager.RemoveDotDotSlash(directory);
-
-                }
-
-                sprite.Texture = FileManager.RemoveDotDotSlash(directory + tileSet.Images[0].Source);
+                sprite.Texture = FileManager.RemoveDotDotSlash(tileSet.GetImageFilePath(directory));
 
             }
             else
