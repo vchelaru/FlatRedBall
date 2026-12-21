@@ -380,20 +380,22 @@ namespace FlatRedBall.Graphics
         internal void ForceRefreshSamplerState() { ForceRefreshSamplerState(0); }
         internal void ForceRefreshSamplerState(int index)
         {
+            SamplerState samplerState = null;
+
             switch (Renderer.TextureAddressMode)
             {
                 case Microsoft.Xna.Framework.Graphics.TextureAddressMode.Clamp:
                     if (mTextureFilter == Microsoft.Xna.Framework.Graphics.TextureFilter.Point)
                     {
-                        Renderer.GraphicsDevice.SamplerStates[index] = SamplerState.PointClamp;
+                        samplerState =SamplerState.PointClamp;
                     }
                     else if (mTextureFilter == Microsoft.Xna.Framework.Graphics.TextureFilter.Linear)
                     {
-                        Renderer.GraphicsDevice.SamplerStates[index] = SamplerState.LinearClamp;
+                        samplerState =SamplerState.LinearClamp;
                     }
                     else if(mTextureFilter == TextureFilter.Anisotropic)
                     {
-                        Renderer.GraphicsDevice.SamplerStates[index] = SamplerState.AnisotropicClamp;
+                        samplerState =SamplerState.AnisotropicClamp;
                     }
                     else
                     {
@@ -404,15 +406,15 @@ namespace FlatRedBall.Graphics
 
                     if (mTextureFilter == Microsoft.Xna.Framework.Graphics.TextureFilter.Point)
                     {
-                        Renderer.GraphicsDevice.SamplerStates[index] = PointMirror;
+                        samplerState =PointMirror;
                     }
                     else if (mTextureFilter == Microsoft.Xna.Framework.Graphics.TextureFilter.Linear)
                     {
-                        Renderer.GraphicsDevice.SamplerStates[index] = LinearMirror;
+                        samplerState =LinearMirror;
                     }
                     else if(mTextureFilter == TextureFilter.Anisotropic)
                     {
-                        Renderer.GraphicsDevice.SamplerStates[index] = AnisotropicMirror;
+                        samplerState =AnisotropicMirror;
                     }
                     else
                     {
@@ -422,15 +424,15 @@ namespace FlatRedBall.Graphics
                 case Microsoft.Xna.Framework.Graphics.TextureAddressMode.Wrap:
                     if (mTextureFilter == Microsoft.Xna.Framework.Graphics.TextureFilter.Point)
                     {
-                        Renderer.GraphicsDevice.SamplerStates[index] = SamplerState.PointWrap;
+                        samplerState =SamplerState.PointWrap;
                     }
                     else if (mTextureFilter == Microsoft.Xna.Framework.Graphics.TextureFilter.Linear)
                     {
-                        Renderer.GraphicsDevice.SamplerStates[index] = SamplerState.LinearWrap;
+                        samplerState =SamplerState.LinearWrap;
                     }
                     else if(mTextureFilter == TextureFilter.Anisotropic)
                     {
-                        Renderer.GraphicsDevice.SamplerStates[index] = SamplerState.AnisotropicWrap;
+                        samplerState =SamplerState.AnisotropicWrap;
                     }
                     else
                     {
@@ -441,6 +443,10 @@ namespace FlatRedBall.Graphics
 
             }
 
+            if (samplerState != null)
+            {
+                Renderer.RenderStateTarget.SetSamplerState(index, samplerState);
+            }
         }
 
         #region Setter Operations

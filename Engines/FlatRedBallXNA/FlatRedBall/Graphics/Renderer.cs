@@ -26,6 +26,10 @@ public static class Renderer
 
     static internal GraphicsDevice GraphicsDevice { get { return _graphics.GraphicsDevice; } }
 
+    // Device state writes that FRB re-applies after a drawable batch go through here so tests can observe them
+    // without a GraphicsDevice.
+    static internal IRenderStateTarget RenderStateTarget { get; set; } = new GraphicsDeviceRenderStateTarget();
+
     public static Texture2D Texture
     {
         set
@@ -76,7 +80,7 @@ public static class Renderer
 
     public static void ForceSetBlendOperation()
     {
-        _graphics.GraphicsDevice.BlendState = GetBlendStateFor(_blendOperation);
+        RenderStateTarget.SetBlendState(GetBlendStateFor(_blendOperation));
     }
 
     // Created once and reused: a new BlendState on every blend switch is garbage with a finalizer, which shows up
@@ -1598,10 +1602,13 @@ public static class Renderer
         }
     }
 
-    static void FixRenderStatesAfterBatchDraw()
+    internal static void FixRenderStatesAfterBatchDraw()
     {
-        FlatRedBallServices.GraphicsDevice.RasterizerState = RasterizerState.CullNone;
-        FlatRedBallServices.GraphicsOptions.TextureFilter = FlatRedBallServices.GraphicsOptions.TextureFilter;
+        RenderStateTarget.SetRasterizerState(RasterizerState.CullNone);
+        // The batch (for example Gum's SpriteBatch) may have left its own sampler state, such as Gum's project filter.
+        // Assigning TextureFilter to itself would not re-apply it, since the setter skips unchanged values.
+        FlatRedBallServices.GraphicsOptions.ForceRefreshSamplerState(0);
+        FlatRedBallServices.GraphicsOptions.ForceRefreshSamplerState(1);
         ForceSetBlendOperation();
         _currentEffect = _effect;
     }
@@ -3438,3 +3445,17 @@ class FillVertexLogic
 }
 
 #endregion
+
+internal interface IRenderStateTarget
+{
+    void SetSamplerState(int index, SamplerState samplerState);
+    void SetRasterizerState(RasterizerState rasterizerState);
+    void SetBlendState(BlendState blendState);
+}
+
+internal class GraphicsDeviceRenderStateTarget : IRenderStateTarget
+{
+    public void SetSamplerState(int index, SamplerState samplerState) => Renderer.GraphicsDevice.SamplerStates[index] = samplerState;
+    public void SetRasterizerState(RasterizerState rasterizerState) => Renderer.GraphicsDevice.RasterizerState = rasterizerState;
+    public void SetBlendState(BlendState blendState) => Renderer.GraphicsDevice.BlendState = blendState;
+}
