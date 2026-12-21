@@ -140,6 +140,22 @@ public class CollisionCommandTests
     }
 
     [StaFact]
+    public void SetCollisionProperty_ShouldAutoRenameAndRepointTheEvent_WithoutFailingOnTheNotice()
+    {
+        using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");
+
+        // PuckVsGoal's auto-name becomes PlayerBallVsGoal2, and Glue tells the user its event follows.
+        var (exitCode, output) = Run("set-collision-property", project.Root, "--element", "GameScreen",
+            "--relationship", "PuckVsGoal", "--property", "FirstCollisionName", "--value", "PlayerBallList", "--json");
+
+        exitCode.ShouldBe(GlueCliRunner.ExitSuccess, output);
+        Parse(output).DialogMessages.ShouldBeEmpty(output);
+        EditProperty(Parse(output), "name").ShouldBe("PlayerBallVsGoal2");
+        ReadGameScreen(project).GetProperty("Events").EnumerateArray().Single()
+            .GetProperty("SourceObject").GetString().ShouldBe("PlayerBallVsGoal2");
+    }
+
+    [StaFact]
     public void SetCollisionProperty_ShouldExitOneAndListValues_WhenTheValueIsInvalid()
     {
         using var project = GoldProject.CopyOutOfRepo("Samples/Beefball");

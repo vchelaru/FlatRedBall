@@ -326,25 +326,29 @@ namespace OfficialPlugins.CollisionPlugin.Controllers
             return affectsMassError && namedObject.IsCollisionRelationship();
         }
 
-        public static void HandleGlueObjectPropertyChanged(string changedMember, object oldValue, GlueElement element)
+        /// <summary>
+        /// Points the collision relationships that use a renamed object at its new name. Runs from every rename
+        /// (property grid, tree view, GlueCli), all of which notify ReactToNamedObjectChangedValue.
+        /// </summary>
+        public static void HandleNamedObjectRenamed(NamedObjectSave namedObject, string oldName)
         {
-            var namedObject = GlueState.Self.CurrentNamedObjectSave;
-
-            if (changedMember == nameof(NamedObjectSave.InstanceName) && namedObject != null)
+            var element = ObjectFinder.Self.GetElementContaining(namedObject);
+            if (element == null || oldName == namedObject.InstanceName)
             {
-                UpdateCollisionRelationshipsInThisElement(element, oldValue);
-
-                UpdateOtherObjectsIfChangedObjectIsShapeInCollidable(element, (string)oldValue);
+                return;
             }
+
+            UpdateCollisionRelationshipsUsing(namedObject, element, oldName);
+
+            UpdateOtherObjectsIfChangedObjectIsShapeInCollidable(namedObject, element, oldName);
         }
 
-        private static void UpdateOtherObjectsIfChangedObjectIsShapeInCollidable(IElement element, string oldName)
+        private static void UpdateOtherObjectsIfChangedObjectIsShapeInCollidable(NamedObjectSave namedObject, IElement element, string oldName)
         {
             var asEntitySave = element as EntitySave;
 
             if(asEntitySave != null && asEntitySave.ImplementsICollidable)
             {
-                var namedObject = GlueState.Self.CurrentNamedObjectSave;
                 string newName = namedObject.InstanceName;
 
                 if(IsShape(namedObject))
@@ -423,65 +427,53 @@ namespace OfficialPlugins.CollisionPlugin.Controllers
             }
         }
 
-        private static void UpdateCollisionRelationshipsInThisElement(GlueElement element, object oldValue)
+        private static void UpdateCollisionRelationshipsUsing(NamedObjectSave namedObject, GlueElement element, string oldName)
         {
-            var namedObject = GlueState.Self.CurrentNamedObjectSave;
-
             var collisionRelationshipAti = AssetTypeInfoManager.Self.CollisionRelationshipAti;
-            var allNamedObjects = element.AllNamedObjects.ToArray();
-            var collisionRelationships = allNamedObjects
-                .Where(item =>
-                {
-                    TryFixSourceClassType(item);
-                    return item.GetAssetTypeInfo() == collisionRelationshipAti;
-                })
-                .ToArray();
-
-
-            var oldName = (string)oldValue;
-            bool changedAny = false;
             var newName = namedObject.InstanceName;
 
-            string GetFirstCollision(NamedObjectSave nos)
+            // Derived elements see the object through their base, so their relationships can use it too.
+            var elements = new List<GlueElement> { element };
+            elements.AddRange(ObjectFinder.Self.GetAllElementsThatInheritFrom(element));
+
+            foreach (var container in elements)
             {
-                return nos.Properties.GetValue<string>(nameof(CollisionRelationshipViewModel.FirstCollisionName));
-            }
+                var collisionRelationships = container.AllNamedObjects
+                    .Where(item =>
+                    {
+                        TryFixSourceClassType(item);
+                        return item.GetAssetTypeInfo() == collisionRelationshipAti;
+                    })
+                    .ToArray();
 
-            string GetSecondCollision(NamedObjectSave nos)
-            {
-                return nos.Properties.GetValue<string>(nameof(CollisionRelationshipViewModel.SecondCollisionName));
-            }
+                var changedAny = false;
+                foreach (var item in collisionRelationships)
+                {
+                    var changedThis = false;
+                    foreach (var property in new[] { nameof(CollisionRelationshipViewModel.FirstCollisionName), nameof(CollisionRelationshipViewModel.SecondCollisionName) })
+                    {
+                        if (item.Properties.GetValue<string>(property) == oldName)
+                        {
+                            item.Properties.SetValue(property, newName);
+                            GlueCommands.Self.PrintOutput($"Renaming {item.FieldName}.{oldName} to {item.FieldName}.{newName}");
+                            changedThis = true;
+                        }
+                    }
 
-            var withFirst = collisionRelationships
-                .Where(item => GetFirstCollision(item) == oldName)
-                .ToArray();
+                    if (changedThis)
+                    {
+                        changedAny = true;
+                        TryFixSourceClassType(item);
+                        // After both sides are repointed, so a relationship using the object twice is named once.
+                        TryApplyAutoName(container, item);
+                    }
+                }
 
-            foreach (var item in withFirst)
-            {
-                item.Properties.SetValue(nameof(CollisionRelationshipViewModel.FirstCollisionName), newName);
-                changedAny = true;
-                GlueCommands.Self.PrintOutput($"Renaming {item.FieldName}.{oldName} to {item.FieldName}.{newName}");
-                TryFixSourceClassType(item);
-                TryApplyAutoName(element, item);
-            }
-
-            var withSecond = collisionRelationships
-                .Where(item => GetSecondCollision(item) == oldName)
-                .ToArray();
-
-            foreach (var item in withSecond)
-            {
-                item.Properties.SetValue(nameof(CollisionRelationshipViewModel.SecondCollisionName), newName);
-                changedAny = true;
-                GlueCommands.Self.PrintOutput($"Renaming {item.FieldName}.{oldName} to {item.FieldName}.{newName}");
-                TryFixSourceClassType(item);
-                TryApplyAutoName(element, item);
-            }
-
-            if (changedAny)
-            {
-                GlueCommands.Self.GluxCommands.SaveProjectAndElements();
-                GlueCommands.Self.GenerateCodeCommands.GenerateCurrentElementCode();
+                if (changedAny)
+                {
+                    GlueCommands.Self.GluxCommands.SaveProjectAndElements();
+                    GlueCommands.Self.GenerateCodeCommands.GenerateElementCode(container);
+                }
             }
         }
 
