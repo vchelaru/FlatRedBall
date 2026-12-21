@@ -63,7 +63,11 @@ namespace FlatRedBall.Forms.MVVM
         private Dictionary<string, object> propertyDictionary = new Dictionary<string, object>();
 
 
+        // The value each [DependsOn] child last had when it was notified, so a parent change re-notifies
+        // the child only when it differs. Written on every notify of a child, whatever the path.
         private Dictionary<string, object> oldValueDictionary = new Dictionary<string, object>();
+
+        private HashSet<string> dependentChildren = new HashSet<string>();
 
         private List<string> dependsOnOwners;
 
@@ -234,6 +238,7 @@ namespace FlatRedBall.Forms.MVVM
 #endif
 
                         childrenProps.Add(propertyName);
+                        dependentChildren.Add(propertyName);
                     }
                 }
             }
@@ -253,6 +258,11 @@ namespace FlatRedBall.Forms.MVVM
 
         protected virtual void NotifyPropertyChanged([CallerMemberName] string propertyName = null, object oldValue = null, object newValue = null)
         {
+            if (dependentChildren.Contains(propertyName))
+            {
+                oldValueDictionary[propertyName] = GetValueThroughDictionaryOrReflection(propertyName);
+            }
+
             if (PropertyChanged != null)
             {
                 var args = new PropertyChangedExtendedEventArgs(propertyName, oldValue, newValue);
@@ -292,7 +302,6 @@ namespace FlatRedBall.Forms.MVVM
                             shouldNotify = !lastValue.Equals(newChildPropertyValue);
                         }
                     }
-                    oldValueDictionary[childPropertyName] = newChildPropertyValue;
 
                     if(shouldNotify)
                     {
