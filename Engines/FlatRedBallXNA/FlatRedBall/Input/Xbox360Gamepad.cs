@@ -2008,11 +2008,15 @@ public class Xbox360GamePad : IInputDevice
             new GamePadDPad(DPad(Buttons.DPadUp), DPad(Buttons.DPadDown), DPad(Buttons.DPadLeft), DPad(Buttons.DPadRight)));
     }
 
+    // Test seam: hardwareState stands in for GamePad.GetState(), and is ignored once this pad is injected-only.
+    internal void UpdateFromHardware(GamePadState hardwareState) =>
+        Update(injectedOnly ? GetInjectedState() : hardwareState);
+
     internal void Update()
     {
         if (injectedOnly)
         {
-            Update(GetInjectedState());
+            UpdateFromHardware(default);
             return;
         }
 
@@ -2050,7 +2054,7 @@ public class Xbox360GamePad : IInputDevice
 #endif
 #endif
 
-        Update(gamepadState);
+        UpdateFromHardware(gamepadState);
     }
 
 

@@ -158,12 +158,11 @@ public class InputInjectionTests
         new GamePadState(new GamePadThumbSticks(), new GamePadTriggers(), new GamePadButtons(buttons), new GamePadDPad());
 
     [Fact]
-    public void Gamepad_NoInjection_ReportsStatePassedToUpdate()
+    public void Gamepad_NoInjection_ReportsHardwareState()
     {
-        // Update(GamePadState) is the step the hardware read feeds into; injection does not change it.
         var pad = new Xbox360GamePad(PlayerIndex.One);
 
-        pad.Update(ConnectedPadWith(Buttons.A));
+        pad.UpdateFromHardware(ConnectedPadWith(Buttons.A));
 
         pad.IsConnected.ShouldBeTrue();
         pad.ButtonPushed(Xbox360GamePad.Button.A).ShouldBeTrue();
@@ -204,13 +203,13 @@ public class InputInjectionTests
     }
 
     [Fact]
-    public void Gamepad_InjectButton_ReplacesEarlierHardwareState()
+    public void Gamepad_InjectButton_IgnoresHardwareButtons()
     {
         var pad = new Xbox360GamePad(PlayerIndex.One);
         pad.Update(ConnectedPadWith(Buttons.B));
 
         pad.InjectButton(Buttons.A, true);
-        pad.Update();
+        pad.UpdateFromHardware(ConnectedPadWith(Buttons.B));
 
         pad.ButtonDown(Xbox360GamePad.Button.B).ShouldBeFalse();
         pad.ButtonDown(Xbox360GamePad.Button.A).ShouldBeTrue();
@@ -259,7 +258,7 @@ public class InputInjectionTests
         pad.Update(ConnectedPadWith(Buttons.A));
 
         pad.UseInjectedInputOnly();
-        pad.Update();
+        pad.UpdateFromHardware(ConnectedPadWith(Buttons.A));
 
         pad.IsConnected.ShouldBeFalse();
         pad.ButtonDown(Xbox360GamePad.Button.A).ShouldBeFalse();
