@@ -65,14 +65,28 @@ namespace FlatRedBall.Entities
             }
             else
             {
-                // See when the last time damage was dealt...
                 var lastDamage = damageable.DamageAreaLastDamage[damageArea];
+                var interval = damageArea.SecondsBetweenDamage;
+                var elapsed = FlatRedBall.Screens.ScreenManager.CurrentScreen.PauseAdjustedSecondsSince(lastDamage);
 
-                // ... has enough time passed?
-                if (FlatRedBall.Screens.ScreenManager.CurrentScreen.PauseAdjustedSecondsSince(lastDamage) > damageArea.SecondsBetweenDamage)
+                // The epsilon absorbs floating point error, so an interval that is a whole number
+                // of frames hits on that frame rather than the next one.
+                const double epsilon = 0.000001;
+
+                if (elapsed + epsilon >= interval)
                 {
-                    // If so, update the last damage time.
-                    damageable.DamageAreaLastDamage[damageArea] = TimeManager.CurrentScreenTime;
+                    if (elapsed + epsilon >= interval * 2)
+                    {
+                        // More than a full interval is left over, such as when the damageable
+                        // left the area and came back. Restart from now so it doesn't take a burst.
+                        damageable.DamageAreaLastDamage[damageArea] = TimeManager.CurrentScreenTime;
+                    }
+                    else
+                    {
+                        // Advance by the interval rather than stamping the current time, so the
+                        // part of a frame past the interval carries into the next tick.
+                        damageable.DamageAreaLastDamage[damageArea] = lastDamage + interval;
+                    }
                     return true;
                 }
                 else
