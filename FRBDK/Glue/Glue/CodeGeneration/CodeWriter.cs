@@ -298,6 +298,11 @@ namespace FlatRedBallAddOns.Entities
     /// </summary>
     internal static async Task SaveGeneratedCode(GlueElement element, string contents)
     {
+        // The tree's Code node lists these files, and whatever edit queued this generation has usually
+        // refreshed the tree already, so a file created below (the first event's .Event.cs, a factory)
+        // would otherwise show only after a project reload.
+        var codeFilesBefore = GetAllCodeFilesFor(element).Select(file => file.Standardized).ToHashSet();
+
         #region Event Generation
 
         EventCodeGenerator.GenerateEventGeneratedFile(element);
@@ -340,6 +345,11 @@ namespace FlatRedBallAddOns.Entities
         // This code will create and add above, but if the file already exists, the code above won't re-add it to the
         // project. This is a last chance to add it if necessary:
         await GlueCommands.Self.ProjectCommands.TryAddCodeFileToProjectAsync(GetAbsoluteGeneratedCodeFileFor(element), saveOnAdd: true);
+
+        if (GetAllCodeFilesFor(element).Any(file => !codeFilesBefore.Contains(file.Standardized)))
+        {
+            GlueCommands.Self.RefreshCommands.RefreshTreeNodeFor(element);
+        }
     }
 
     /// <summary>
