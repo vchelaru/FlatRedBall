@@ -67,6 +67,45 @@ public class RenderStatesAfterDrawableBatchTests : IDisposable
         _target.SamplerStates[0].ShouldBeSameAs(SamplerState.LinearWrap);
     }
 
+    [Fact]
+    public void DrawZBufferedDrawableBatches_ShouldRestoreFrbStates_AfterBatchLeftItsOwn()
+    {
+        Renderer.ForceSetTextureAddressMode(TextureAddressMode.Clamp);
+        FlatRedBallServices.GraphicsOptions.TextureFilter = TextureFilter.Point;
+        Renderer.BlendOperation = BlendOperation.Regular;
+        var batch = new StateChangingBatch(() =>
+        {
+            _target.SetSamplerState(0, SamplerState.LinearWrap);
+            _target.SetBlendState(BlendState.Additive);
+            _target.SetRasterizerState(RasterizerState.CullCounterClockwise);
+        });
+
+        Renderer.DrawZBufferedDrawableBatches(new Camera(), new List<IDrawableBatch> { batch });
+
+        batch.DrawCount.ShouldBe(1);
+        _target.SamplerStates[0].ShouldBeSameAs(SamplerState.PointClamp);
+        _target.BlendState.ShouldBeSameAs(Renderer.GetBlendStateFor(BlendOperation.Regular));
+        _target.RasterizerState.ShouldBeSameAs(RasterizerState.CullNone);
+    }
+
+    class StateChangingBatch : IDrawableBatch
+    {
+        readonly Action _changeStates;
+        public StateChangingBatch(Action changeStates) => _changeStates = changeStates;
+        public int DrawCount { get; private set; }
+        public float X => 0;
+        public float Y => 0;
+        public float Z => 0;
+        public bool UpdateEveryFrame => false;
+        public void Draw(Camera camera)
+        {
+            DrawCount++;
+            _changeStates();
+        }
+        public void Update() { }
+        public void Destroy() { }
+    }
+
     class FakeRenderStateTarget : IRenderStateTarget
     {
         public SamplerState?[] SamplerStates { get; } = new SamplerState?[2];

@@ -954,10 +954,7 @@ public static class Renderer
                     DrawZBufferedSprites(camera, SpriteManager.ZBufferedSpritesWriteable);
                 }
 
-                foreach (var drawableBatch in SpriteManager.mZBufferedDrawableBatches)
-                {
-                    drawableBatch.Draw(camera);
-                }
+                DrawZBufferedDrawableBatches(camera, SpriteManager.mZBufferedDrawableBatches);
 
                 if (section != null)
                 {
@@ -1600,6 +1597,21 @@ public static class Renderer
             var clearColor = Color.Transparent;
             _graphics.GraphicsDevice.Clear(ClearOptions.DepthBuffer, clearColor, 1, 0);
         }
+    }
+
+    internal static void DrawZBufferedDrawableBatches(Camera camera, List<IDrawableBatch> batches)
+    {
+        if (batches.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var drawableBatch in batches)
+        {
+            drawableBatch.Draw(camera);
+        }
+
+        FixRenderStatesAfterBatchDraw();
     }
 
     internal static void FixRenderStatesAfterBatchDraw()
