@@ -332,7 +332,33 @@ public static partial class InputManager
         InitializeXbox360GamePads();
 
         InitializeGenericGamepads();
+
+#if FNA
+        InitializeFnaTextInput(windowHandle);
+#endif
     }
+
+#if FNA
+    static bool subscribedToFnaTextInput;
+
+    // FNA reports typed characters (respecting keyboard layout and IME) only through TextInputEXT,
+    // and only after StartTextInput. Text input stays on for the whole game so Keyboard.GetStringTyped
+    // keeps working whether or not a textbox has focus, as it does on other platforms.
+    static void InitializeFnaTextInput(IntPtr windowHandle)
+    {
+        if (!subscribedToFnaTextInput)
+        {
+            Microsoft.Xna.Framework.Input.TextInputEXT.TextInput += character => mKeyboard?.ReceiveTextInput(character);
+            subscribedToFnaTextInput = true;
+        }
+
+        if (windowHandle != IntPtr.Zero)
+        {
+            Microsoft.Xna.Framework.Input.TextInputEXT.WindowHandle = windowHandle;
+            Microsoft.Xna.Framework.Input.TextInputEXT.StartTextInput();
+        }
+    }
+#endif
 
 
     #endregion
