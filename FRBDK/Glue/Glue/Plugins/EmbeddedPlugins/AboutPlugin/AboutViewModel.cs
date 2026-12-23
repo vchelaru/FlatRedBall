@@ -499,7 +499,7 @@ namespace GlueFormsCore.Plugins.EmbeddedPlugins.AboutPlugin
             });
         }
 
-        private static async System.Threading.Tasks.Task<bool> DownloadWithProgress(
+        internal static async System.Threading.Tasks.Task<bool> DownloadWithProgress(
             string location,
             string destination,
             Action<string> reportStatus,
@@ -520,7 +520,8 @@ namespace GlueFormsCore.Plugins.EmbeddedPlugins.AboutPlugin
             trace($"Download content length: {contentLength?.ToString() ?? "unknown"}");
 
             using (var stream = await response.Content.ReadAsStreamAsync())
-            using (var outputStream = System.IO.File.OpenWrite(destination))
+            // File.OpenWrite would keep the tail of a larger earlier download, which corrupts the zip.
+            using (var outputStream = System.IO.File.Create(destination))
             {
                 var buffer = new byte[8192];
                 var totalBytesRead = 0L;
