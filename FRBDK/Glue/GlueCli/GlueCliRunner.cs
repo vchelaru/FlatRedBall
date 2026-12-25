@@ -50,6 +50,7 @@ public static class GlueCliRunner
         DescribeCommand.Definition,
         AddObjectCommand.Definition,
         SetVariableCommand.Definition,
+        MoveCommand.Definition,
         AddFileCommand.Definition,
         AddEntityCommand.Definition,
         AddScreenCommand.Definition,
