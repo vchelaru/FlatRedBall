@@ -186,14 +186,9 @@ movedObjects lists the objects --move-objects put on the new layer.",
 
     static async Task SetOnObjectAsync(CliContext context, GlueElement element)
     {
-        var objectName = context.Get("object")!;
-        var allObjects = element.AllNamedObjects.ToList();
-        var nos = allObjects.FirstOrDefault(item => item.InstanceName == objectName) ??
-            allObjects.FirstOrDefault(item => string.Equals(item.InstanceName, objectName, StringComparison.OrdinalIgnoreCase));
+        var nos = FindObject(context, element, context.Get("object")!);
         if (nos == null)
         {
-            context.Fail($"{element.Name} has no object '{objectName}'." +
-                (allObjects.Count == 0 ? " It has no objects." : CliLookup.DescribeCloseMatches(objectName, allObjects.Select(item => item.InstanceName))));
             return;
         }
 
@@ -208,8 +203,7 @@ movedObjects lists the objects --move-objects put on the new layer.",
         if (entity != null)
         {
             // SetVariableOnAsync only prints an error for a variable the entity does not have; refuse it here.
-            var entityVariables = new[] { (GlueElement)entity }.Concat(ObjectFinder.Self.GetAllBaseElementsRecursively(entity))
-                .SelectMany(item => item.CustomVariables).Select(item => item.Name).Distinct().ToList();
+            var entityVariables = GetVariableNames(nos);
             var match = entityVariables.FirstOrDefault(item => item == variableName) ??
                 entityVariables.FirstOrDefault(item => string.Equals(item, variableName, StringComparison.OrdinalIgnoreCase));
             if (match == null)
@@ -276,6 +270,33 @@ movedObjects lists the objects --move-objects put on the new layer.",
         await gluxCommands.SetVariableOnAsync(nos, name, value, performSaveAndGenerateCode: true, updateUi: false, recordUndo: false);
 
         Report(context, new SetVariable(element.Name, nos.InstanceName, name, typeName, oldValue, nos.GetCustomVariable(name)?.Value));
+    }
+
+    /// <summary>The object named <paramref name="objectName"/> at any depth in the element. Fails with close matches when there is none.</summary>
+    internal static NamedObjectSave? FindObject(CliContext context, GlueElement element, string objectName)
+    {
+        var allObjects = element.AllNamedObjects.ToList();
+        var nos = allObjects.FirstOrDefault(item => item.InstanceName == objectName) ??
+            allObjects.FirstOrDefault(item => string.Equals(item.InstanceName, objectName, StringComparison.OrdinalIgnoreCase));
+        if (nos == null)
+        {
+            context.Fail($"{element.Name} has no object '{objectName}'." +
+                (allObjects.Count == 0 ? " It has no objects." : CliLookup.DescribeCloseMatches(objectName, allObjects.Select(item => item.InstanceName))));
+        }
+        return nos;
+    }
+
+    /// <summary>
+    /// The variables that can be set on the object: for an entity instance the ones its entity (or a base of it)
+    /// defines or exposes, for any other object the ones its type defines.
+    /// </summary>
+    internal static List<string> GetVariableNames(NamedObjectSave nos)
+    {
+        var entity = ObjectFinder.Self.GetEntitySave(nos);
+        return entity != null
+            ? new[] { (GlueElement)entity }.Concat(ObjectFinder.Self.GetAllBaseElementsRecursively(entity))
+                .SelectMany(item => item.CustomVariables).Select(item => item.Name).Distinct().ToList()
+            : nos.GetAssetTypeInfo()?.VariableDefinitions.Select(item => item.Name).ToList() ?? new List<string>();
     }
 
     static void FailUnknownObjectVariable(CliContext context, GlueElement element, NamedObjectSave nos, string variableName,
