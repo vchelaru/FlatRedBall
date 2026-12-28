@@ -12,15 +12,15 @@ namespace FlatRedBall.Graphics
 
     public struct SpriteVertex
     {
-        internal Vector3 Position;
+        public Vector3 Position;
         public Vector2 TextureCoordinate;
         public Vector2 Scale;// = new Vector2(1, 1);
-        internal Vector2 ScaleVelocity;
+        public Vector2 ScaleVelocity;
 
         public Vector4 Color;
-        internal Vector4 ColorRate;
+        public Vector4 ColorRate;
 
-        internal SpriteVertex(SpriteVertex vertex)
+        public SpriteVertex(SpriteVertex vertex)
         {
             Position = vertex.Position;
             TextureCoordinate = vertex.TextureCoordinate;
